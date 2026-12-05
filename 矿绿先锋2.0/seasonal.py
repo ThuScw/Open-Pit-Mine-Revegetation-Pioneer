@@ -61,7 +61,7 @@ def season_summary(year, points):
     return result
 
 
-def forecast_at(peaks, target_year, months):
+def forecast_at(peaks, target_year, months, previous_season_signals=None):
     target = dt.date(target_year, 8, 31)
     origin = shift_months(target, -months)
     history = [(year, peak) for year, peak in sorted(peaks.items())
@@ -69,7 +69,8 @@ def forecast_at(peaks, target_year, months):
     row = {"months": months, "origin": origin.isoformat(), "target_date": target.isoformat(),
            "target_year": target_year, "training_years": [year for year, _ in history],
            "estimate": None, "lower": None, "upper": None, "historical_median": None,
-           "last_year": None, "status": "insufficient", "interval_kind": "历史年度峰值范围"}
+           "last_year": None, "status": "insufficient", "interval_kind": "历史年度峰值范围",
+           "model": "近两年加权的历史旺季峰值", "signal_pairs": 0}
     if len(history) < 2:
         return row
     values = [value for _, value in history]
@@ -80,6 +81,19 @@ def forecast_at(peaks, target_year, months):
                historical_median=baseline, last_year=peaks.get(target_year - 1)
                if history[-1][0] == target_year - 1 else None,
                lower=min(values), upper=max(values), status="exploratory")
+    # A half-year release can also see the preceding autumn, while a one-year
+    # release can only see the preceding summer. Fit strictly on completed years.
+    signals = previous_season_signals or {}
+    pairs = [(signals[year-1], value) for year, value in history if year-1 in signals]
+    row["signal_pairs"] = len(pairs)
+    if len(pairs) >= 4 and target_year-1 in signals:
+        xbar = mean(x for x, _ in pairs)
+        ybar = mean(y for _, y in pairs)
+        variance = sum((x-xbar)**2 for x, _ in pairs)
+        if variance > .0001:
+            slope = sum((x-xbar)*(y-ybar) for x,y in pairs) / (variance + .01)
+            estimate = ybar + slope * (signals[target_year-1] - xbar)
+            row.update(estimate=max(-1., min(1., estimate)), model="单变量岭回归（上一季绿度）")
     return row
 
 
@@ -96,15 +110,19 @@ def make_outlook(rows, as_of, plot=None):
              and dt.date(s["year"], 8, 31) <= cutoff}
     forecasts, tests = [], []
     for months in (6, 12):
+        signals = dict(peaks)
+        if months == 6:
+            signals = {year: median(v for d,v in points if d.month in (9,10))
+                       for year,points in years.items() if any(d.month in (9,10) for d,_ in points)}
         target_year = cutoff.year + (cutoff >= dt.date(cutoff.year, 8, 31))
-        row = forecast_at(peaks, target_year, months)
+        row = forecast_at(peaks, target_year, months, signals)
         if dt.date.fromisoformat(row["origin"]) > cutoff:
             row.update(status="pending_origin", estimate=None, lower=None, upper=None,
                        historical_median=None, last_year=None)
         forecasts.append(row)
         runs = []
         for year, actual in sorted(peaks.items()):
-            prediction = forecast_at(peaks, year, months)
+            prediction = forecast_at(peaks, year, months, signals)
             if prediction["estimate"] is None:
                 continue
             runs.append(dict(prediction, actual=actual, error=abs(prediction["estimate"] - actual)))
@@ -120,7 +138,7 @@ def make_outlook(rows, as_of, plot=None):
                       "years": [r["target_year"] for r in runs], "runs": runs})
     return {"as_of": as_of, "plot_id": plot.get("id"), "forecast": forecasts, "backtests": tests,
             "phenology": seasons, "target": "6—8 月内有效观测的最高 NDVI；至少覆盖两个夏季月份",
-            "method": "按年度滚动起报，近两年峰值加权；上下限是训练年度观测范围，尚未经概率校准",
+            "method": "半年期可用上一年秋季绿度，年期可用上一年夏季峰值；至少四组年度配对时拟合一元岭回归，否则采用近两年加权基线。上下限是历史峰值范围，尚未经概率校准。",
             "phenology_rule": "按年观测振幅的 25% 估计返青和衰退区间；跨越观测间隔超过 45 天则留空。试验阈值待本地校准。",
             "vegetation": plot.get("vegetation"), "recommendations": [
                 "在下一旺季复测年度峰值，结合覆盖度和现场目标核对绿化表现。"

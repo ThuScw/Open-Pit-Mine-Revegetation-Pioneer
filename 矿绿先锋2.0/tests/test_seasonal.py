@@ -33,3 +33,15 @@ class SeasonalTests(unittest.TestCase):
         self.assertTrue(all(s["observed_days"] == 2 for s in result["phenology"]))
         self.assertTrue(all(s["sos"] is None for s in result["phenology"]))
         self.assertEqual(result["backtests"][0]["n"], 4)
+
+    def test_autumn_predictor_is_available_only_to_later_origin(self):
+        rows = summers() + [{"date": f"{year}-10-15", "ndvi": .3 + (year-2020)*.06}
+                            for year in range(2020, 2027)]
+        result = make_outlook(rows, "2026-05-01")
+        half, full_year = result["forecast"]
+        self.assertEqual(half["signal_pairs"], 5)
+        self.assertIn("岭回归", half["model"])
+        revised = rows + [{"date": "2025-10-20", "ndvi": .15}]
+        updated = make_outlook(revised, "2026-05-01")["forecast"]
+        self.assertNotEqual(half["estimate"], updated[0]["estimate"])
+        self.assertEqual(full_year, updated[1])
