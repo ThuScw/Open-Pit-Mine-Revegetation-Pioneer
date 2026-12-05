@@ -29,7 +29,14 @@ const fvcColors = ['#b99662', '#d8cd81', '#a7c775', '#5bb466', '#197a56'];
 const changeColors = ['#c6544f', '#ef9b6d', '#d0d3ca', '#7cbc90', '#197a56'];
 const fvcLegend = ['0–20%', '20–40%', '40–60%', '60–80%', '80–100%'];
 const changeLegend = ['≤−20', '−20 至 −5', '−5 至 +5', '+5 至 +20', '≥+20'];
-const mapLayers = [['categories', '分区'], ['fvc', '覆盖度'], ['delta', '覆盖变化']];
+const indexLayers = ['ndvi', 'savi', 'evi2', 'ndre', 'bsi'];
+const mapLayers = [['categories', '分区'], ['fvc', '覆盖度'], ['delta', '覆盖变化'], ['source', '源影像'],
+  ...indexLayers.map(name => [name, name.toUpperCase()])];
+const vegetationBins = {bounds: [0, .2, .4, .6], colors: fvcColors,
+  labels: ['<0', '0 至 0.2', '0.2 至 0.4', '0.4 至 0.6', '≥0.6']};
+const bareSoilBins = {bounds: [-.3, -.1, .1, .3], colors: ['#197a56', '#83b877', '#d5ca84', '#c58850', '#975332'],
+  labels: ['<−0.3', '−0.3 至 −0.1', '−0.1 至 0.1', '0.1 至 0.3', '≥0.3']};
+const indexBins = layer => layer === 'bsi' ? bareSoilBins : vegetationBins;
 const metricNames = [
   ['planned_ha', '计划评价范围', ' ha'],
   ['common_valid_ha', '共同有效面积', ' ha'],
@@ -86,6 +93,10 @@ function legend(colors, names) {
 function mapLegend(map, layer) {
   if (layer === 'fvc') return legend([...fvcColors, categoryColors.unknown], [...fvcLegend, '缺测']);
   if (layer === 'delta') return legend([...changeColors, categoryColors.unknown], [...changeLegend.map(v => v + ' pp'), '缺测']);
+  if (indexLayers.includes(layer)) {
+    const bins = indexBins(layer);
+    return legend([...bins.colors, categoryColors.unknown], [...bins.labels, '缺测']);
+  }
   const entries = Object.entries(map.legend || {}).filter(([code]) => categoryColors[code]);
   return legend(entries.map(([code]) => categoryColors[code]), entries.map(([, name]) => name));
 }
@@ -116,12 +127,18 @@ function drawMap(canvas, map, geometry, layer, sceneIndex = 0) {
   ctx.fillStyle = '#152e43';
   ctx.fillRect(left, top, right - left, bottom - top);
   ctx.lineCap = 'round';
-  const matrix = layer === 'fvc' ? map.layers.fvc[sceneIndex] :
-    layer === 'delta' ? map.layers.delta_fvc_pp : map.categories;
+  const isIndex = indexLayers.includes(layer);
+  const matrix = isIndex ? map.layers?.[layer]?.[sceneIndex] ?? map.values : layer === 'fvc' ?
+    map.layers.fvc[sceneIndex] : layer === 'delta' ? map.layers.delta_fvc_pp : map.categories;
   const colorFor = value => {
     if (value == null) return categoryColors.unknown;
     if (layer === 'fvc') return fvcColors[Math.min(4, Math.max(0, Math.floor(value / 20)))];
     if (layer === 'delta') return changeColors[value <= -20 ? 0 : value < -5 ? 1 : value <= 5 ? 2 : value < 20 ? 3 : 4];
+    if (isIndex) {
+      const bins = indexBins(layer);
+      const bin = bins.bounds.findIndex(bound => value < bound);
+      return bins.colors[bin < 0 ? bins.colors.length - 1 : bin];
+    }
     return categoryColors[value] || categoryColors.unknown;
   };
   const shape = map.geometry || geometry;
@@ -135,7 +152,7 @@ function drawMap(canvas, map, geometry, layer, sceneIndex = 0) {
   ctx.save();
   if (rings.length) ctx.clip(boundary, 'evenodd');
   matrix?.forEach((row, y) => row.forEach((value, x) => {
-    if (map.categories[y]?.[x] == null) return;
+    if (map.categories && map.categories[y]?.[x] == null) return;
     path(cell(x, y));
     ctx.fillStyle = colorFor(value);
     ctx.fill();
@@ -182,14 +199,14 @@ function drawMap(canvas, map, geometry, layer, sceneIndex = 0) {
     const py = Math.floor((pointY - top) / (bottom - top) * map.height);
     for (let y = Math.max(0, py - 3); y <= Math.min(map.height - 1, py + 3); y++) {
       for (let x = Math.max(0, px - 3); x <= Math.min(map.width - 1, px + 3); x++) {
-        if (map.categories[y]?.[x] == null) continue;
+        if (map.categories && map.categories[y]?.[x] == null) continue;
         path(cell(x, y));
         if (!ctx.isPointInPath(pointX, pointY)) continue;
         const lat = midpoint - (pointY - h / 2) / scale;
         const lon = (west + east) / 2 + (pointX - w / 2) / (scale * lonScale);
-        const classification = map.legend?.[map.categories[y][x]] || '地块内像元';
+        const classification = map.legend?.[map.categories?.[y]?.[x]] || '地块内像元';
         const value = layer === 'fvc' ? unit(matrix?.[y]?.[x], '%', 1) :
-          layer === 'delta' ? signed(matrix?.[y]?.[x], ' 个百分点') : classification;
+          layer === 'delta' ? signed(matrix?.[y]?.[x], ' 个百分点') : isIndex ? number(matrix?.[y]?.[x], 4) : classification;
         return coordinate(lon, false, 5) + ' · ' + coordinate(lat, true, 5) + ' · ' + (value === missing ? '缺测' : value);
       }
     }
@@ -303,24 +320,72 @@ function provenanceTable(observations) {
   }));
 }
 
-function renderMaps(root, result, plot, layer) {
+function sceneCaption(scene, index, count) {
+  return (count > 1 ? labels[index] + ' · ' : '') + time(sceneTime(scene));
+}
+
+function sourceFigures(result) {
+  const observations = result.observations;
+  return observations.map((scene, index) => {
+    const preview = result.quicklooks?.[index];
+    const title = sceneCaption(scene, index, observations.length);
+    const available = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(preview?.data_url || '');
+    const message = preview?.status === 'no_valid_pixels' ? '质量筛选后未找到可显示的像元。' :
+      preview?.label || '该场景暂无可用的源影像预览。';
+    const [west, south, east, north] = preview?.bounds || [];
+    return '<figure class="green-source-image"><figcaption>' + escapeHtml(title) + '</figcaption>' +
+      (available ? '<img src="' + preview.data_url + '" width="' + escapeHtml(preview.width) + '" height="' +
+        escapeHtml(preview.height) + '" alt="' + escapeHtml(title + ' · ' + preview.label) + '">' : '') +
+      '<div class="green-source-info">' + (available ? notice(preview.label + ' · 波段尺度 ' + unit(preview.resolution_m, ' m', 0) +
+        ' · 可见范围 ' + fraction(preview.valid_fraction)) : notice(message)) +
+      (Number.isFinite(west) ? notice(coordinate(west, false) + ' – ' + coordinate(east, false) + ' · ' +
+        coordinate(south, true) + ' – ' + coordinate(north, true) + ' · WGS84 · 北向上') : '') +
+      (preview?.quality_mask ? notice(preview.quality_mask) : '') +
+      (available && preview?.display_transform ? notice(preview.display_transform) : '') + '</div></figure>';
+  }).join('');
+}
+
+function indexSceneMap(map, layer, index) {
+  if (layer === 'ndre' || layer === 'bsi') return map.observation_maps?.[index]?.[layer];
+  return map.layers?.[layer]?.[index] ? map : null;
+}
+
+function renderMaps(root, result, plot, prefs) {
   const maps = q(root, '#green-map-panel');
   const map = result.map;
   const observations = result.observations;
-  const images = layer === 'fvc' ? observations.map((scene, i) => (observations.length > 1 ? labels[i] + ' · ' : '') +
-    time(sceneTime(scene))) : [layer === 'delta' ? '末期 − 基期 · 覆盖度变化（pp）' : '像元变化分区'];
-  maps.innerHTML = '<div class="green-map-tabs" aria-label="地图图层">' +
-    mapLayers.filter(([name]) => observations.length > 1 || name === 'fvc')
-      .map(([name, label]) => '<button type="button" aria-pressed="' + String(name === layer) +
-        '" data-layer="' + name + '">' + label + '</button>').join('') +
-    '</div>' + '<div class="green-maps" style="--maps:' + images.length + '">' +
+  const layers = mapLayers.filter(([name]) => ['fvc', 'source'].includes(name) ||
+    (indexLayers.includes(name) ? observations.some((_, i) => indexSceneMap(map, name, i)) : observations.length > 1));
+  const layer = layers.some(([name]) => name === prefs.layer) ? prefs.layer : 'fvc';
+  const tabs = '<div class="green-map-tabs" aria-label="地图图层">' + layers.map(([name, label]) =>
+    '<button type="button" aria-pressed="' + String(name === layer) + '" data-layer="' + name + '">' + label + '</button>'
+  ).join('') + '</div>';
+  q(root, '#green-spatial-meta').textContent = '边界版本 ' + result.boundary_version + ' · ' + observations.length + ' 景';
+  if (layer === 'source') {
+    maps.innerHTML = tabs + '<div class="green-maps" style="--maps:' + observations.length + '">' + sourceFigures(result) + '</div>';
+    return;
+  }
+  const isIndex = indexLayers.includes(layer);
+  const available = isIndex ? observations.map((_, i) => indexSceneMap(map, layer, i)) : [];
+  const requested = observations.findIndex(scene => sceneId(scene) === prefs.indexScene);
+  const selected = available[requested] ? requested : available.findLastIndex(Boolean);
+  const indexMap = available[selected];
+  const indexOptions = isIndex ? '<label class="green-inline-field green-index-scene">指数场景 <select id="green-index-scene">' +
+    observations.map((scene, i) => '<option value="' + escapeHtml(sceneId(scene)) + '"' +
+      (selected === i ? ' selected' : '') + (available[i] ? '' : ' disabled') + '>' +
+      escapeHtml(sceneCaption(scene, i, observations.length) + (available[i] ? '' : ' · 缺少波段')) + '</option>').join('') +
+    '</select></label>' : '';
+  const images = layer === 'fvc' ? observations.map((scene, i) => sceneCaption(scene, i, observations.length)) :
+    [isIndex ? layer.toUpperCase() + ' · ' + sceneCaption(observations[selected], selected, observations.length) +
+      ' · 网格 ' + unit(indexMap.resolution_m, ' m', 0) :
+      layer === 'delta' ? '末期 − 基期 · 覆盖度变化（pp）' : '像元变化分区'];
+  maps.innerHTML = tabs + indexOptions + '<div class="green-maps" style="--maps:' + images.length + '">' +
     images.map(name => '<figure><figcaption>' + escapeHtml(name) +
       '</figcaption><canvas width="700" height="415" role="img" aria-label="' + escapeHtml(name + ' · ' + plot.name) +
       '"></canvas></figure>').join('') + '</div>' +
     mapLegend(map, layer) + '<p class="green-map-readout" role="status">WGS84 · 点击地块内像元查看经纬度和值</p>';
-  q(root, '#green-spatial-meta').textContent = '边界版本 ' + result.boundary_version + ' · ' + observations.length + ' 景';
   maps.querySelectorAll('canvas').forEach((canvas, i) => {
-    const inspect = drawMap(canvas, map, plot.geometry, layer, i);
+    const inspect = drawMap(canvas, indexMap || map, map.geometry || plot.geometry, layer, isIndex ? selected : i);
     canvas.addEventListener('click', event => q(maps, '.green-map-readout').textContent = inspect(event));
   });
 }
@@ -338,15 +403,16 @@ function periodMarkup(data, headings) {
   const {monthly = [], growing_seasons = []} = data.summaries || {};
   if (!monthly.length && !growing_seasons.length) return '';
   const byScene = new Map((data.observations || []).map(row => [sceneId(row), row]));
-  const seasonTable = table(['年度', '产品序列', '有效月份（5–9 月）', '范围', '等月权重 NDVI'],
+  const seasonTable = table(['年度', '产品序列', '有效月份（5–9 月）', '范围', '等月权重 NDVI', '等月权重 FVC 估计', 'FVC 有效月份'],
     [...growing_seasons].reverse().map(row => [row.year, escapeHtml(row.product_family),
-      escapeHtml(row.months_present.join('、') || missing), row.partial ? '部分月份' : '完整 5 个月', number(row.mean_ndvi, 3)]));
+      escapeHtml(row.months_present.join('、') || missing), row.partial ? '部分月份' : '完整 5 个月', number(row.mean_ndvi, 3),
+      fraction(row.mean_fvc), escapeHtml(row.fvc_months_present?.join('、') || missing)]));
   const monthList = [...monthly].reverse().map(row => '<details class="green-month"><summary>' +
     escapeHtml(row.month + ' · ' + row.product_family + ' · ' + row.total_scenes + ' 景 / ' + row.observed_days +
-      ' 个有效观测日 · 平均 NDVI ' + number(row.mean_ndvi, 3)) + '</summary>' +
+      ' 个有效观测日 · 平均 NDVI ' + number(row.mean_ndvi, 3) + ' · 平均 FVC 估计 ' + fraction(row.mean_fvc)) + '</summary>' +
     table(headings, rowsMarkup(row.scene_ids.map(id => byScene.get(id)).filter(Boolean))) + '</details>').join('');
   return '<details><summary>查看生长季与月度汇总</summary>' +
-    notice('月度值先按北京时间自然日取有效 NDVI 中位数，再按日平均。生长季对有效月份等权平均。') +
+    notice('月度值先按北京时间自然日取有效观测中位数，再按日平均。生长季对有效月份等权平均。') +
     seasonTable + '<div class="green-summary-months">' + monthList + '</div></details>';
 }
 
@@ -358,6 +424,11 @@ function timestamps(root, data, prefs, asOf) {
     ' · ' + data.missing_time_count + ' 条记录暂无完整采集时刻' : '') +
     '。指数保留逐景原值，破折号表示指标缺测。');
   if (prefs.hours === 'raw') {
+    const baseline = data.baseline_comparison;
+    if (baseline) content += '<details><summary>查看历年同期覆盖度参照</summary>' + notice(baseline.reason) +
+      (Number.isFinite(baseline.delta_fvc_pp) ? notice('本期 FVC 估计 ' + fraction(baseline.current_fvc) +
+        ' · 参照 ' + fraction(baseline.reference_fvc) + ' · 偏差 ' + signed(baseline.delta_fvc_pp, ' 个百分点') +
+        ' · 参照年份 ' + (baseline.years?.join('、') || missing)) : '') + '</details>';
     output.innerHTML = content + table(headings, rowsMarkup([...rows].reverse()), '当前日期范围暂无逐景观测') +
       periodMarkup(data, headings);
     return;
@@ -422,6 +493,7 @@ function saveReport(plot, asOf, result, outlook, data) {
     '<style>body{font:14px/1.6 system-ui,sans-serif;color:#152c3e;margin:32px auto;padding:0 20px;max-width:1020px}' +
     'h1,h2{line-height:1.2}h2{margin-top:30px}img{max-width:100%;display:block}figure{margin:0;break-inside:avoid;border:1px solid #b7c4cf;padding:10px}' +
     'figcaption{font-weight:650;margin-bottom:6px}.maps,.green-metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}' +
+    '.green-source-image img{width:auto;height:auto;max-height:280px;image-rendering:pixelated}.green-source-info p{font-size:11px;margin:4px 0}' +
     '.green-legend{display:flex;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:11px}.green-legend i{display:inline-block;width:10px;height:10px;' +
     'margin-right:3px;background:var(--swatch);print-color-adjust:exact}.green-metrics>div{border-bottom:1px solid #d7dfe5;padding:4px}' +
     'dd{margin:1px 0}table{width:100%;border-collapse:collapse;font-size:11px}td,th{border:1px solid #d7dfe5;padding:5px;text-align:left;' +
@@ -430,7 +502,8 @@ function saveReport(plot, asOf, result, outlook, data) {
     '<button onclick="window.print()">打印报告</button><h1>矿绿先锋 · 地块绿化评估报告</h1><p>' +
     escapeHtml(plot.id + ' · ' + plot.name + ' · 评价日 ' + asOf + ' · 边界版本 ' + result.boundary_version) + '</p>' +
     '<p>' + escapeHtml([calibrationText(result.calibration), comparisonBasis(result)].filter(Boolean).join('。')) + '</p>' +
-    '<h2>覆盖度与复绿地图</h2><div class="maps">' + figures + '</div><h2>面积统计</h2>' +
+    '<h2>覆盖度与复绿地图</h2><div class="maps">' + figures + '</div>' +
+    '<h2>源影像</h2><div class="maps">' + sourceFigures(result) + '</div><h2>面积统计</h2>' +
     metricList(result.metrics || {}, observations.length) + sceneMetrics(observations) +
     '<h2>核查建议</h2>' + listNotes([...(result.quality?.warnings || []), ...renderRecommendations(result)]) +
     zoneTable(result) + '<h2>影像与处理依据</h2><p>' + escapeHtml(result.processing_version || '') +
@@ -585,9 +658,7 @@ export function mountGreening(root, {api, plot, asOf, instance, toast}) {
       const value = await api('/api/v2/compare', body);
       if (!view.isConnected || revision !== comparison) return;
       result = value;
-      const two = value.observations.length > 1;
-      prefs.layer = two && prefs.layer ? prefs.layer : 'fvc';
-      renderMaps(view, value, plot, prefs.layer);
+      renderMaps(view, value, plot, prefs);
       const metrics = value.metrics || {};
       q(view, '#green-metric-panel').innerHTML = metricList(metrics, value.observations.length) +
         notice(comparisonBasis(value)) + (plot.target_fvc == null ? notice('档案中未登记工程覆盖目标。') :
@@ -626,13 +697,18 @@ export function mountGreening(root, {api, plot, asOf, instance, toast}) {
     }
     if (target.dataset.layer && result) {
       prefs.layer = target.dataset.layer;
-      renderMaps(view, result, plot, prefs.layer);
+      renderMaps(view, result, plot, prefs);
       q(view, '[data-layer=' + prefs.layer + ']').focus();
     }
   });
 
   view.addEventListener('change', event => {
     const target = event.target;
+    if (target.id === 'green-index-scene' && result) {
+      prefs.indexScene = target.value;
+      renderMaps(view, result, plot, prefs);
+      q(view, '#green-index-scene').focus();
+    }
     if (target.id === 'green-mode') {
       prefs.count = +target.value;
       refreshControls();

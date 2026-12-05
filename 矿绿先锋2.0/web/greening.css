@@ -60,6 +60,7 @@
   border-color: #4dabbc;
   color: #ecfcff;
 }
+.green-index-scene {margin-bottom: 10px}
 .green-maps {
   display: grid;
   grid-template-columns: repeat(var(--maps, 1), minmax(0, 1fr));
@@ -69,6 +70,17 @@
 .green-maps figcaption {padding: 7px 10px; color: #d2e7f3; background: #132c43; font-size: 12px}
 .green-maps canvas {display: block; width: 100%; height: auto; cursor: crosshair}
 .green-maps[style="--maps:1"] canvas {max-height: 560px; object-fit: contain; background: #102438}
+.green-source-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 60px;
+  max-height: 420px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: #102438;
+}
+.green-source-info {padding: 8px 10px}
 .green-legend {display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 12px 0 7px; color: #c7dae9; font-size: 11px}
 .green-legend span {display: inline-flex; align-items: center; gap: 5px}
 .green-legend i {width: 11px; height: 11px; border-radius: 2px; background: var(--swatch)}
