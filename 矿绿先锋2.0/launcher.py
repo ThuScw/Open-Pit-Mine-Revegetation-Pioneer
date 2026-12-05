@@ -39,7 +39,7 @@ def start(state,preferred,no_browser):
    if own(snapshot(port),state):break
    if p.poll() is not None:raise RuntimeError('服务启动失败，请查看 '+str(state/'server_error.log'))
   else:raise RuntimeError('没有可用的本机端口，请关闭重复启动的程序后重试。')
- url=f'http://127.0.0.1:{port}/'+('?demo=1#overview' if state.name=='state_presentation' else '#overview')
+ url=f'http://127.0.0.1:{port}/'+('?demo=1#greening' if state.name=='state_presentation' else '#greening')
  (state/'当前访问地址.txt').write_text(url,encoding='utf-8')
  print('矿绿先锋已启动：'+url)
  if not no_browser:webbrowser.open(url)

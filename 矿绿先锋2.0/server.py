@@ -3,6 +3,8 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse,parse_qs,unquote
 from contextlib import contextmanager
+from green_workbench import GreenWorkbench, BEIJING, parse_acquisition
+from green_geometry import validate_exclusions
 import argparse,csv,datetime as dt,hashlib,json,math,mimetypes,secrets,sqlite3,statistics,threading,uuid,sys,subprocess,os
 
 ROOT=Path(__file__).resolve().parent
@@ -66,6 +68,7 @@ class App:
    for r in csv.DictReader(f):
     self.obs.append({**r,**{k:float(r[k]) if r[k] else None for k in ['ndvi','valid_fraction','land_valid_fraction','water_ha']},'processing_version':'archive-ndwi-v1','quality_threshold':.85,'water_method':'NDWI>0.15; NDVI<0.2; valid_fraction>=0.95'})
   self.latest=max(r['date'] for r in self.obs)
+  self.green=GreenWorkbench(self)
  @contextmanager
  def db(self):
   conn=sqlite3.connect(self.dbpath,timeout=20);conn.row_factory=sqlite3.Row
@@ -112,15 +115,24 @@ class App:
    elif baseline is None:reason='持续积累同季节观测，建立可比背景'
   return {'plot_id':p['id'],'name':p['name'],'as_of':asof,'status':status,'reason':reason,'latest':latest,'baseline':baseline,'baseline_n':len(refs),'delta':delta,'age_days':age,'valid_count':len(good),'total_count':len(rows),'series':good,'surveys':surveys,'events':events,'algorithm':'seasonal-median-v1','threshold':-.1,'quality_threshold':quality,'boundary_version':p['version'],'run_id':hashlib.sha256(json.dumps([p['id'],p['version'],asof,latest,baseline],sort_keys=True).encode()).hexdigest()[:12]}
  def snapshot(self,asof=None):
-  asof=date(asof or self.latest);plots=self.plots();assess=[self.assessment(p,asof) for p in plots]
+  all_scenes=self.green.inventory()
+  imported=[{'scene_id':s['scene_id'],'date':parse_acquisition(s['acquired_at']).astimezone(BEIJING).date().isoformat(),'acquired_at':s['acquired_at'],
+             'valid_fraction':None,'source':'','collection':s['collection']}
+            for s,_ in all_scenes if s['kind']=='imported']
+  latest=max([self.latest]+[s['date'] for s in imported])
+  asof=date(asof or latest);plots=self.plots();assess=[self.assessment(p,asof) for p in plots]
   with self.db() as db:
    jobs=[{**json.loads(r['body']),'id':r['id'],'status':r['status']} for r in db.execute('SELECT * FROM jobs ORDER BY rowid DESC LIMIT 8')]
-  return {'app':'矿绿先锋','instance_id':hashlib.sha256(str(self.state.resolve()).encode('utf-8')).hexdigest()[:20],'version':'1.0.0','mode':'demo' if self.state.name in ['state_demo','state_presentation'] else 'work','as_of':asof,'latest_scene':self.latest,'plots':plots,'assessments':assess,'tasks':self.tasks(),'records':self.records(),'scenes':self.scenes,'models':self.models,'metrics':read(self.root/'data/metrics.json',[]),'jobs':jobs}
+  return {'app':'矿绿先锋','instance_id':hashlib.sha256(str(self.state.resolve()).encode('utf-8')).hexdigest()[:20],'version':'2.0.0','mode':'demo' if self.state.name in ['state_demo','state_presentation'] else 'work','as_of':asof,'latest_scene':latest,'plots':plots,'assessments':assess,'tasks':self.tasks(),'records':self.records(),'scenes':sorted(self.scenes+imported,key=lambda s:s['date']),'models':self.models,'metrics':read(self.root/'data/metrics.json',[]),'jobs':jobs}
  def save_plot(self,v):
   id=v.get('id');old=self.plot(id) if id else None
   if old and old['kind']=='reference':raise ValueError('历史观测区边界已归档；请新建修复工程地块')
   body={'id':id or 'P-'+uid()[:8],'name':text(v.get('name',''),80,True),'kind':old['kind'] if old else 'restoration','geometry':geometry(v.get('geometry') or (old or {}).get('geometry')),'stage':v.get('stage','unknown'),'vegetation':text(v.get('vegetation','待登记'),80),'start_date':date(v['start_date']) if v.get('start_date') else None,'target_fvc':number(v.get('target_fvc'),0,1),'owner':text(v.get('owner',''),80),'source':text(v.get('source',''),300,True),'created':(old or {}).get('created',now()),'updated':now()}
   if body['stage'] not in STAGES:raise ValueError('工程阶段无效')
+  exclusions=v.get('exclusions',(old or {}).get('exclusions',[]))
+  if not isinstance(exclusions,list) or len(exclusions)>100:raise ValueError('排除区应为不超过 100 个多边形的列表')
+  body['exclusions']=[geometry(item) for item in exclusions]
+  validate_exclusions(body['geometry'],body['exclusions'])
   with self.db() as db:
    if old:
     if v.get('version')!=old['version']:raise RuntimeError('档案已更新，请刷新后编辑')
@@ -207,6 +219,14 @@ class Handler(BaseHTTPRequestHandler):
   a=self.server.app;url=urlparse(self.path);path=unquote(url.path);q=parse_qs(url.query)
   try:
    if path=='/api/session':return self.send({'token':a.token})
+   if path.startswith('/api/v2/'):
+    params={key:values[0] for key,values in q.items()}
+    if path=='/api/v2/job':return self.send(a.green.job(params.get('id')))
+    plot=a.plot(params.get('plot_id'))
+    asof=date(params.get('as_of') or max([a.latest]+[parse_acquisition(s['acquired_at']).astimezone(BEIJING).date().isoformat() for s,_ in a.green.inventory()]))
+    if path=='/api/v2/observations':return self.send(a.green.observations(plot,asof,int(params.get('hours',6)),params.get('day')))
+    if path=='/api/v2/outlook':return self.send(a.green.outlook(plot,asof))
+    return self.send({'error':'接口不存在'},404)
    if path=='/api/map':return self.send(read(a.root/'data/map_geometry.json',{}))
    if path in ['/api/snapshot','/api/export']:return self.send(a.snapshot(q.get('as_of',[None])[0]))
    if path=='/api/audit':
@@ -216,6 +236,7 @@ class Handler(BaseHTTPRequestHandler):
    if not p.is_relative_to(base.resolve()) or not p.is_file():return self.send({'error':'未找到页面'},404)
    return self.send(p.read_bytes(),ctype=mimetypes.guess_type(p.name)[0] or 'application/octet-stream')
   except (ValueError,TypeError,KeyError) as e:return self.send({'error':str(e)},400)
+  except OSError as e:return self.send({'error':'数据访问失败：'+str(e)},502)
  def do_POST(self):
   if not self.host():return self.send({'error':'地址无效'},403)
   origin=self.headers.get('Origin');allowed=[f'http://127.0.0.1:{self.server.server_port}',f'http://localhost:{self.server.server_port}']
@@ -225,6 +246,9 @@ class Handler(BaseHTTPRequestHandler):
    if not 0<size<=500000:raise ValueError('提交内容大小无效')
    v=json.loads(self.rfile.read(size));path=urlparse(self.path).path;a=self.server.app
    if not isinstance(v,dict):raise ValueError('提交格式无效')
+   if path=='/api/v2/compare':return self.send(a.green.compare(v))
+   if path=='/api/v2/discover':return self.send(a.green.discover(v))
+   if path=='/api/v2/import':return self.send(a.green.import_job(v),202)
    if path=='/api/plots':return self.send(a.save_plot(v))
    if path=='/api/events':return self.send(a.add_record('event',v))
    if path=='/api/surveys':return self.send(a.add_record('survey',v))
@@ -234,6 +258,7 @@ class Handler(BaseHTTPRequestHandler):
    return self.send({'error':'接口不存在'},404)
   except (ValueError,TypeError,KeyError,OverflowError) as e:self.send({'error':str(e)},400)
   except RuntimeError as e:self.send({'error':str(e)},409)
+  except OSError as e:self.send({'error':'数据访问失败：'+str(e)},502)
  def log_message(self,*args):pass
 def main():
  parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8766);parser.add_argument('--state');args=parser.parse_args()
