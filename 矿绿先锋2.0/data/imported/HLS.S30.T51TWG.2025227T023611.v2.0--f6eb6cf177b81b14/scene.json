@@ -1,0 +1,523 @@
+{
+  "id": "HLS.S30.T51TWG.2025227T023611.v2.0",
+  "source": "hls-s30",
+  "platform": "sentinel-2c",
+  "platform_family": "sentinel-2",
+  "sensor": "MSI",
+  "tile": "51TWG",
+  "orbit": 89,
+  "overpass_key": "S2C:R089:20250815T023611",
+  "datatake_utc": "2025-08-15T02:36:11Z",
+  "product_ids": [
+    "S2C_MSIL1C_20250815T023611_N0511_R089_T51TWG_20250815T042830.SAFE"
+  ],
+  "datetime": "2025-08-15T02:46:23.729000Z",
+  "acquired_utc": "2025-08-15T02:46:23.729000Z",
+  "acquired_end_utc": "2025-08-15T02:46:23.729000Z",
+  "cloud_cover": 38.0,
+  "bbox": [
+    122.99975677,
+    41.4562419,
+    124.33489157,
+    42.4526912
+  ],
+  "footprint": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            124.31441812,
+            41.4562419
+          ],
+          [
+            124.33489157,
+            42.44491772
+          ],
+          [
+            122.99975677,
+            42.4526912
+          ],
+          [
+            122.99976051,
+            41.46375189
+          ],
+          [
+            124.31441812,
+            41.4562419
+          ]
+        ]
+      ]
+    ]
+  },
+  "native_pixel_m": 30,
+  "qa_band": "Fmask",
+  "collection": "HLSS30 v2.0",
+  "catalog": "https://cmr.earthdata.nasa.gov/search/concepts/G3656802138-LPCLOUD.umm_json",
+  "available": true,
+  "requires_earthdata": false,
+  "anonymous_mirror": true,
+  "asset_catalog": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/hls2-s30/items/HLS.S30.T51TWG.2025227T023611.v2.0",
+  "asset_provider": "Microsoft Planetary Computer",
+  "schema_version": 1,
+  "item_id": "HLS.S30.T51TWG.2025227T023611.v2.0",
+  "scene_id": "HLS.S30.T51TWG.2025227T023611.v2.0--f6eb6cf177b81b14",
+  "import_id": "HLS.S30.T51TWG.2025227T023611.v2.0--f6eb6cf177b81b14",
+  "bbox_wgs84": [
+    123.84,
+    41.83,
+    123.92,
+    41.86
+  ],
+  "bands": {
+    "B02": {
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B02.tif",
+      "scale": 0.0001,
+      "offset": 0.0,
+      "nodata": -9999,
+      "native_pixel_m": 30,
+      "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B02.tif",
+      "file": "B02.tif",
+      "sha256": "6d0ab653353c450e706c210d53011cf9ab1bbb8e49ba3977827bae99c819f08a",
+      "raw_dtype": "int16",
+      "crs": "EPSG:32651",
+      "width": 226,
+      "height": 117,
+      "transform": [
+        30.0,
+        0.0,
+        569670.0,
+        0.0,
+        -30.0,
+        4634700.0
+      ],
+      "source_etag": "\"0x8DDDD685B5045B4\"",
+      "source_bytes_read": 262144
+    },
+    "B03": {
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B03.tif",
+      "scale": 0.0001,
+      "offset": 0.0,
+      "nodata": -9999,
+      "native_pixel_m": 30,
+      "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B03.tif",
+      "file": "B03.tif",
+      "sha256": "9823ece94f0b5e63d1bd0693eb562379d62d6d2d8b52ffacc3ce3d48eb01daed",
+      "raw_dtype": "int16",
+      "crs": "EPSG:32651",
+      "width": 226,
+      "height": 117,
+      "transform": [
+        30.0,
+        0.0,
+        569670.0,
+        0.0,
+        -30.0,
+        4634700.0
+      ],
+      "source_etag": "\"0x8DDDD68789352FF\"",
+      "source_bytes_read": 393216
+    },
+    "B04": {
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B04.tif",
+      "scale": 0.0001,
+      "offset": 0.0,
+      "nodata": -9999,
+      "native_pixel_m": 30,
+      "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B04.tif",
+      "file": "B04.tif",
+      "sha256": "acd389df65acf7f352e07b8c11e758814d4d5ecdc11e3467678d22ad454528ec",
+      "raw_dtype": "int16",
+      "crs": "EPSG:32651",
+      "width": 226,
+      "height": 117,
+      "transform": [
+        30.0,
+        0.0,
+        569670.0,
+        0.0,
+        -30.0,
+        4634700.0
+      ],
+      "source_etag": "\"0x8DDDD6872070E03\"",
+      "source_bytes_read": 393216
+    },
+    "B05": {
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B05.tif",
+      "scale": 0.0001,
+      "offset": 0.0,
+      "nodata": -9999,
+      "native_pixel_m": 30,
+      "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B05.tif",
+      "file": "B05.tif",
+      "sha256": "95ba954fd082ed058150dad69dd1b38cf7445480ecab5a3d0b805bdab56ab903",
+      "raw_dtype": "int16",
+      "crs": "EPSG:32651",
+      "width": 226,
+      "height": 117,
+      "transform": [
+        30.0,
+        0.0,
+        569670.0,
+        0.0,
+        -30.0,
+        4634700.0
+      ],
+      "source_etag": "\"0x8DDDD685EDC6709\"",
+      "source_bytes_read": 393216
+    },
+    "B08": {
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B08.tif",
+      "scale": 0.0001,
+      "offset": 0.0,
+      "nodata": -9999,
+      "native_pixel_m": 30,
+      "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B08.tif",
+      "file": "B08.tif",
+      "sha256": "ea0ff66d4e4b3b3cdc14967c58fe4b8de1417c5b0bbc8373c6dcb7fa048863e6",
+      "raw_dtype": "int16",
+      "crs": "EPSG:32651",
+      "width": 226,
+      "height": 117,
+      "transform": [
+        30.0,
+        0.0,
+        569670.0,
+        0.0,
+        -30.0,
+        4634700.0
+      ],
+      "source_etag": "\"0x8DDDD6875503D41\"",
+      "source_bytes_read": 393216
+    },
+    "B8A": {
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B8A.tif",
+      "scale": 0.0001,
+      "offset": 0.0,
+      "nodata": -9999,
+      "native_pixel_m": 30,
+      "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B8A.tif",
+      "file": "B8A.tif",
+      "sha256": "5f9a4f61fbccc5b4f30ec92b57b3aa28c17912ab197164f4c099a5b8bab26556",
+      "raw_dtype": "int16",
+      "crs": "EPSG:32651",
+      "width": 226,
+      "height": 117,
+      "transform": [
+        30.0,
+        0.0,
+        569670.0,
+        0.0,
+        -30.0,
+        4634700.0
+      ],
+      "source_etag": "\"0x8DDDD6854E010F1\"",
+      "source_bytes_read": 393216
+    },
+    "B11": {
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B11.tif",
+      "scale": 0.0001,
+      "offset": 0.0,
+      "nodata": -9999,
+      "native_pixel_m": 30,
+      "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B11.tif",
+      "file": "B11.tif",
+      "sha256": "cfce4167b207a5161df102df798d06b377d981c424c6d8ca320e04027aa9b975",
+      "raw_dtype": "int16",
+      "crs": "EPSG:32651",
+      "width": 226,
+      "height": 117,
+      "transform": [
+        30.0,
+        0.0,
+        569670.0,
+        0.0,
+        -30.0,
+        4634700.0
+      ],
+      "source_etag": "\"0x8DDDD688061AC2A\"",
+      "source_bytes_read": 393216
+    },
+    "Fmask": {
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.Fmask.tif",
+      "scale": 1,
+      "offset": 0,
+      "nodata": 255,
+      "native_pixel_m": 30,
+      "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.Fmask.tif",
+      "file": "Fmask.tif",
+      "sha256": "2fe66aabffcf70a384a34eb3dd7e4127afba49d0c9abb6d5beda17802382718e",
+      "raw_dtype": "uint8",
+      "crs": "EPSG:32651",
+      "width": 226,
+      "height": 117,
+      "transform": [
+        30.0,
+        0.0,
+        569670.0,
+        0.0,
+        -30.0,
+        4634700.0
+      ],
+      "source_etag": "\"0x8DDDD6860FB4C5D\"",
+      "source_bytes_read": 262144
+    }
+  },
+  "downloaded_utc": "2026-12-05T08:39:39.495375Z",
+  "crop_sha256": "895cb076555c8c5b83864d8837e3b9c8559482d3753c7f4e4f4e6773ee2d811d",
+  "crop_crs": "EPSG:32651",
+  "pixel_m": 30,
+  "stack_bands": [
+    "B04",
+    "B03",
+    "B8A",
+    "Fmask",
+    "B02",
+    "B05",
+    "B08",
+    "B11"
+  ],
+  "stack_resampling": "nearest",
+  "sources": [
+    {
+      "band": "red",
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B04.tif",
+      "raster_metadata": [
+        {
+          "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B04.tif",
+          "scale": 0.0001,
+          "offset": 0.0,
+          "nodata": -9999,
+          "native_pixel_m": 30,
+          "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B04.tif",
+          "file": "B04.tif",
+          "sha256": "acd389df65acf7f352e07b8c11e758814d4d5ecdc11e3467678d22ad454528ec",
+          "raw_dtype": "int16",
+          "crs": "EPSG:32651",
+          "width": 226,
+          "height": 117,
+          "transform": [
+            30.0,
+            0.0,
+            569670.0,
+            0.0,
+            -30.0,
+            4634700.0
+          ],
+          "source_etag": "\"0x8DDDD6872070E03\"",
+          "source_bytes_read": 393216
+        }
+      ]
+    },
+    {
+      "band": "green",
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B03.tif",
+      "raster_metadata": [
+        {
+          "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B03.tif",
+          "scale": 0.0001,
+          "offset": 0.0,
+          "nodata": -9999,
+          "native_pixel_m": 30,
+          "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B03.tif",
+          "file": "B03.tif",
+          "sha256": "9823ece94f0b5e63d1bd0693eb562379d62d6d2d8b52ffacc3ce3d48eb01daed",
+          "raw_dtype": "int16",
+          "crs": "EPSG:32651",
+          "width": 226,
+          "height": 117,
+          "transform": [
+            30.0,
+            0.0,
+            569670.0,
+            0.0,
+            -30.0,
+            4634700.0
+          ],
+          "source_etag": "\"0x8DDDD68789352FF\"",
+          "source_bytes_read": 393216
+        }
+      ]
+    },
+    {
+      "band": "nir",
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B8A.tif",
+      "raster_metadata": [
+        {
+          "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B8A.tif",
+          "scale": 0.0001,
+          "offset": 0.0,
+          "nodata": -9999,
+          "native_pixel_m": 30,
+          "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B8A.tif",
+          "file": "B8A.tif",
+          "sha256": "5f9a4f61fbccc5b4f30ec92b57b3aa28c17912ab197164f4c099a5b8bab26556",
+          "raw_dtype": "int16",
+          "crs": "EPSG:32651",
+          "width": 226,
+          "height": 117,
+          "transform": [
+            30.0,
+            0.0,
+            569670.0,
+            0.0,
+            -30.0,
+            4634700.0
+          ],
+          "source_etag": "\"0x8DDDD6854E010F1\"",
+          "source_bytes_read": 393216
+        }
+      ]
+    },
+    {
+      "band": "fmask",
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.Fmask.tif",
+      "raster_metadata": [
+        {
+          "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.Fmask.tif",
+          "scale": 1,
+          "offset": 0,
+          "nodata": 255,
+          "native_pixel_m": 30,
+          "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.Fmask.tif",
+          "file": "Fmask.tif",
+          "sha256": "2fe66aabffcf70a384a34eb3dd7e4127afba49d0c9abb6d5beda17802382718e",
+          "raw_dtype": "uint8",
+          "crs": "EPSG:32651",
+          "width": 226,
+          "height": 117,
+          "transform": [
+            30.0,
+            0.0,
+            569670.0,
+            0.0,
+            -30.0,
+            4634700.0
+          ],
+          "source_etag": "\"0x8DDDD6860FB4C5D\"",
+          "source_bytes_read": 262144
+        }
+      ]
+    },
+    {
+      "band": "B02",
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B02.tif",
+      "raster_metadata": [
+        {
+          "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B02.tif",
+          "scale": 0.0001,
+          "offset": 0.0,
+          "nodata": -9999,
+          "native_pixel_m": 30,
+          "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B02.tif",
+          "file": "B02.tif",
+          "sha256": "6d0ab653353c450e706c210d53011cf9ab1bbb8e49ba3977827bae99c819f08a",
+          "raw_dtype": "int16",
+          "crs": "EPSG:32651",
+          "width": 226,
+          "height": 117,
+          "transform": [
+            30.0,
+            0.0,
+            569670.0,
+            0.0,
+            -30.0,
+            4634700.0
+          ],
+          "source_etag": "\"0x8DDDD685B5045B4\"",
+          "source_bytes_read": 262144
+        }
+      ]
+    },
+    {
+      "band": "B05",
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B05.tif",
+      "raster_metadata": [
+        {
+          "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B05.tif",
+          "scale": 0.0001,
+          "offset": 0.0,
+          "nodata": -9999,
+          "native_pixel_m": 30,
+          "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B05.tif",
+          "file": "B05.tif",
+          "sha256": "95ba954fd082ed058150dad69dd1b38cf7445480ecab5a3d0b805bdab56ab903",
+          "raw_dtype": "int16",
+          "crs": "EPSG:32651",
+          "width": 226,
+          "height": 117,
+          "transform": [
+            30.0,
+            0.0,
+            569670.0,
+            0.0,
+            -30.0,
+            4634700.0
+          ],
+          "source_etag": "\"0x8DDDD685EDC6709\"",
+          "source_bytes_read": 393216
+        }
+      ]
+    },
+    {
+      "band": "B08",
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B08.tif",
+      "raster_metadata": [
+        {
+          "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B08.tif",
+          "scale": 0.0001,
+          "offset": 0.0,
+          "nodata": -9999,
+          "native_pixel_m": 30,
+          "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B08.tif",
+          "file": "B08.tif",
+          "sha256": "ea0ff66d4e4b3b3cdc14967c58fe4b8de1417c5b0bbc8373c6dcb7fa048863e6",
+          "raw_dtype": "int16",
+          "crs": "EPSG:32651",
+          "width": 226,
+          "height": 117,
+          "transform": [
+            30.0,
+            0.0,
+            569670.0,
+            0.0,
+            -30.0,
+            4634700.0
+          ],
+          "source_etag": "\"0x8DDDD6875503D41\"",
+          "source_bytes_read": 393216
+        }
+      ]
+    },
+    {
+      "band": "B11",
+      "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B11.tif",
+      "raster_metadata": [
+        {
+          "href": "https://hls2euwest.blob.core.windows.net/hls2/S30/51/T/WG/2025/08/15/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B11.tif",
+          "scale": 0.0001,
+          "offset": 0.0,
+          "nodata": -9999,
+          "native_pixel_m": 30,
+          "authoritative_href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSS30.020/HLS.S30.T51TWG.2025227T023611.v2.0/HLS.S30.T51TWG.2025227T023611.v2.0.B11.tif",
+          "file": "B11.tif",
+          "sha256": "cfce4167b207a5161df102df798d06b377d981c424c6d8ca320e04027aa9b975",
+          "raw_dtype": "int16",
+          "crs": "EPSG:32651",
+          "width": 226,
+          "height": 117,
+          "transform": [
+            30.0,
+            0.0,
+            569670.0,
+            0.0,
+            -30.0,
+            4634700.0
+          ],
+          "source_etag": "\"0x8DDDD688061AC2A\"",
+          "source_bytes_read": 393216
+        }
+      ]
+    }
+  ]
+}
