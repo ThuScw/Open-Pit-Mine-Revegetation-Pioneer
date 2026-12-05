@@ -461,7 +461,18 @@ function outlookMarkup(data) {
       (row.last_year_n ? '（' + row.last_year_n + ' 年）' : ''), fraction(row.coverage), number(row.width, 3),
     escapeHtml(row.years?.join('、') || missing)]);
   const phenology = [...(data.phenology || [])].reverse().map(row => [row.year, number(row.peak, 3),
-    escapeHtml(row.peak_date || missing), intervals(row.sos), intervals(row.eos), intervals(row.season_length_range_days)]);
+    escapeHtml(row.peak_date || missing), intervals(row.sos), intervals(row.eos), intervals(row.season_length_range_days),
+    escapeHtml(row.sos_reason || (row.sos ? '有阈值前后观测' : missing))]);
+  const greenup = data.greenup_comparison;
+  const greenupStates = {delayed: '返青偏晚信号', earlier: '早于历史区间', overlap: '区间相交',
+    insufficient_current: '当期证据不足', insufficient_history: '历史参照不足'};
+  const greenupMarkup = greenup ? '<h3>返青区间对比</h3>' + notice(greenup.scale +
+    ' · 同一地块至少 ' + greenup.minimum_reference_years + ' 个历史年度。按月日对齐，当期最早日期晚于历史最晚日期时提示偏晚。') +
+    table(['评价年度', '当期观测区间', '历史范围（月日）', '参与年份', '相对偏移（天）', '判读状态', '下次复评窗口'], [[
+      escapeHtml(greenup.year), intervals(greenup.current_sos), intervals(greenup.reference_sos_md),
+      escapeHtml(greenup.reference_years?.join('、') || missing), intervals(greenup.delay_days),
+      escapeHtml(greenupStates[greenup.status]), intervals(greenup.review_window)
+    ]]) + notice(greenup.reason) : '';
   const peer = data.peer_comparison;
   const comparison = peer ? '<h3>同类地块参照</h3>' + notice(peer.reason) + (peer.status === 'matched' ?
     notice('过境 ' + peer.scene_id + ' · 参照中位 NDVI ' + number(peer.reference_ndvi, 3) +
@@ -471,8 +482,8 @@ function outlookMarkup(data) {
     table(['提前量', '起报日期', '目标日期', '状态', '峰值 NDVI', '历史范围', '依据年份'], forecast) +
     '<h3>逐年回测</h3>' + table(['提前量', '独立年度', '平均绝对误差', '历史中位数误差',
       '去年同期误差', '范围覆盖率', '平均范围宽度', '回测年度'], backtests) +
-    '<details><summary>查看历年实测物候</summary>' + notice(data.phenology_rule || '') +
-    table(['年度', '峰值 NDVI', '峰值观测日', '返青区间', '衰退区间', '生长季长度（天）'], phenology) +
+    greenupMarkup + '<details><summary>查看历年实测物候</summary>' + notice(data.phenology_rule || '') +
+    table(['年度', '峰值 NDVI', '峰值观测日', '返青区间', '衰退区间', '生长季长度（天）', '返青证据'], phenology) +
     '</details>' + comparison + listNotes(data.recommendations || []);
 }
 
@@ -507,18 +518,48 @@ function saveReport(plot, asOf, result, outlook, data) {
     metricList(result.metrics || {}, observations.length) + sceneMetrics(observations) +
     '<h2>核查建议</h2>' + listNotes([...(result.quality?.warnings || []), ...renderRecommendations(result)]) +
     zoneTable(result) + '<h2>影像与处理依据</h2><p>' + escapeHtml(result.processing_version || '') +
-    '</p>' + provenanceTable(observations) + (outlook ? '<h2>下一生长季展望与回测</h2>' + outlookMarkup(outlook) : '') +
+    '</p>' + provenanceTable(observations) + '<h2>下一生长季展望与回测</h2>' +
+    (outlook ? outlookMarkup(outlook) : notice('导出时未取得当期展望和物候结果。')) +
     (data?.missing_time_count ? '<p>历史记录中尚有 ' + data.missing_time_count + ' 条缺少完整采集时刻。</p>' : '') +
     '</body></html>';
-  const url = URL.createObjectURL(new Blob([page], {type: 'text/html;charset=utf-8'}));
+  downloadResult(new Blob([page], {type: 'text/html;charset=utf-8'}), plot, asOf, '绿化评估', 'html');
+}
+
+function downloadResult(blob, plot, asOf, name, extension) {
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = '矿绿先锋_' + plot.id.replace(/[^\w\u4e00-\u9fff-]/g, '_') + '_绿化评估_' + asOf + '.html';
+  anchor.download = '矿绿先锋_' + plot.id.replace(/[^\w\u4e00-\u9fff-]/g, '_') + '_' + name + '_' + asOf + '.' + extension;
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+function savePatches(plot, asOf, result) {
+  const areaBasis = '斑块面积按有效像元与工程边界的交叠面积折算，并扣除档案排除区。';
+  const footprintBasis = '几何为 WGS84 像元外框，用于斑块定位。边缘面积已按工程边界裁剪。';
+  const features = (result.patches?.features || []).map(feature => ({...feature, properties: {
+    ...feature.properties, category_label: result.map.legend?.[feature.properties.category] || feature.properties.category,
+    area_unit: 'ha', area_basis: areaBasis, geometry_note: footprintBasis,
+  }}));
+  const scenes = result.observations.map((observation, i) => {
+    const selected = result.selected_scenes?.[i];
+    return {scene_id: sceneId(selected || observation), acquired_utc: observation.acquired_utc ?? observation.datetime ?? selected?.acquired_at,
+      platform: observation.provenance?.platform ?? selected?.platform, collection: selected?.collection,
+      quality: observation.quality, qa_method: observation.provenance?.qa_method};
+  });
+  const payload = {...result.patches, type: 'FeatureCollection', features, metadata: {
+    plot: {id: result.plot_id ?? plot.id, name: result.plot_name ?? plot.name, boundary_version: result.boundary_version},
+    as_of: asOf, processing_version: result.processing_version, scenes, quality: result.quality,
+    grid: {source_crs: result.map.source_crs, resolution_m: result.map.resolution_m},
+    calibration: result.calibration, thresholds: result.thresholds, area: {unit: 'ha', basis: areaBasis,
+      geometry_note: footprintBasis, common_valid_basis: '共同有效面积以全部所选场景均可用的陆地范围计算。', metrics: result.metrics},
+  }};
+  downloadResult(new Blob([JSON.stringify(payload, null, 2)], {type: 'application/geo+json;charset=utf-8'}),
+    plot, asOf, '分区', 'geojson');
+}
+
 export function mountGreening(root, {api, plot, asOf, instance, toast}) {
   const view = q(root, '.green-workbench');
   const key = instance + ':' + plot.id;
@@ -528,7 +569,8 @@ export function mountGreening(root, {api, plot, asOf, instance, toast}) {
   const report = q(view, '[data-green=report]');
   const compare = q(view, '[data-green=compare]');
   const observationPanel = q(view, '#green-observation-panel');
-  let data, outlook, result, scenes = [];
+  let data, result, exportableResult, scenes = [];
+  let reporting = false;
   let request = 0, comparison = 0, initialized = false;
   report.disabled = compare.disabled = true;
   q(view, '#green-hours').value = prefs.hours;
@@ -539,6 +581,20 @@ export function mountGreening(root, {api, plot, asOf, instance, toast}) {
   const useCalibration = q(view, '#green-calibration');
   const calibrate = q(view, '#green-calibration-controls');
   const sceneControls = q(view, '#green-scene-controls');
+
+  function setExportResult(value) {
+    exportableResult = value;
+    report.disabled = !value;
+    const patches = q(view, '[data-green=patches]');
+    if (patches) patches.disabled = !value;
+  }
+
+  function invalidateComparison() {
+    comparison++;
+    setExportResult(null);
+    compare.disabled = !scenes.length;
+    control.textContent = '参数已修改。重新计算后可下载本次结果。';
+  }
 
   function refreshControls() {
     sceneControls.innerHTML = '<label class="green-field">对比方式<select id="green-mode">' +
@@ -652,7 +708,8 @@ export function mountGreening(root, {api, plot, asOf, instance, toast}) {
     if (calibrated) body.calibration = prefs.calibration;
     if (prefs.threshold !== '') body.threshold = +prefs.threshold / 100;
     const revision = ++comparison;
-    report.disabled = compare.disabled = true;
+    setExportResult(null);
+    compare.disabled = true;
     control.textContent = '正在计算逐像元覆盖度和共同有效范围…';
     try {
       const value = await api('/api/v2/compare', body);
@@ -668,12 +725,13 @@ export function mountGreening(root, {api, plot, asOf, instance, toast}) {
       const recommendations = renderRecommendations(value);
       q(view, '#green-analysis').innerHTML = panel('逐景覆盖度统计', 'green-per-scene', sceneMetrics(value.observations)) +
         panel('分区核查建议', 'green-recommendations', (listNotes(recommendations) || notice('当前结果无可生成的分区建议。')) +
-          (patches ? '<details><summary>斑块面积与位置</summary>' + patches + '</details>' : '')) +
+          (patches ? '<details><summary>斑块面积与位置</summary>' + patches + '</details>' : notice('本次结果未识别到分区斑块。')),
+          button('下载分区 GeoJSON', 'patches', 'small')) +
         '<details class="panel green-provenance"><summary>逐景影像与处理依据</summary>' +
         notice(value.processing_version || '现场校准参数与逐景采集时刻随报告导出。') +
         provenanceTable(value.observations) + '</details>';
       control.textContent = '已计算 ' + value.observations.length + ' 景。';
-      report.disabled = false;
+      setExportResult(value);
     } catch (error) {
       if (!view.isConnected || revision !== comparison) return;
       control.innerHTML = notice(error.message, true);
@@ -683,16 +741,26 @@ export function mountGreening(root, {api, plot, asOf, instance, toast}) {
     }
   }
 
-  view.addEventListener('click', event => {
+  view.addEventListener('click', async event => {
     const target = event.target.closest('button');
     if (!target) return;
     if (target.dataset.green === 'compare') runComparison();
-    if (target.dataset.green === 'report' && result) {
+    if (target.dataset.green === 'patches' && exportableResult) {
+      savePatches(plot, asOf, exportableResult);
+      toast('已下载本次分区 GeoJSON');
+    }
+    if (target.dataset.green === 'report' && exportableResult && !reporting) {
+      const exportResult = exportableResult;
+      reporting = true;
       try {
-        saveReport(plot, asOf, result, outlook, data);
+        const outlook = await outlookRequest;
+        if (!view.isConnected || exportResult !== exportableResult) return;
+        saveReport(plot, asOf, exportResult, outlook, data);
         toast('已下载可打印评价报告');
       } catch (error) {
         toast(error.message);
+      } finally {
+        reporting = false;
       }
     }
     if (target.dataset.layer && result) {
@@ -713,11 +781,11 @@ export function mountGreening(root, {api, plot, asOf, instance, toast}) {
       prefs.count = +target.value;
       refreshControls();
       q(view, '#green-mode').focus();
+      invalidateComparison();
     }
-    if (target.dataset.sceneIndex != null) prefs.selected[+target.dataset.sceneIndex] = target.value;
-    if (result && (target.id === 'green-mode' || target.dataset.sceneIndex != null || calibrate.contains(target))) {
-      report.disabled = true;
-      control.textContent = '参数已修改。重新计算后可下载本次报告。';
+    if (target.dataset.sceneIndex != null) {
+      prefs.selected[+target.dataset.sceneIndex] = target.value;
+      invalidateComparison();
     }
     if (target.id === 'green-hours') {
       prefs.hours = target.value;
@@ -730,10 +798,13 @@ export function mountGreening(root, {api, plot, asOf, instance, toast}) {
     }
   });
 
-  api(query('/api/v2/outlook', {plot_id: plot.id, as_of: asOf})).then(value => {
-    if (!view.isConnected) return;
-    outlook = value;
-    q(view, '#green-outlook-panel').innerHTML = outlookMarkup(value);
+  view.addEventListener('input', event => {
+    if (calibrate.contains(event.target)) invalidateComparison();
+  });
+
+  const outlookRequest = api(query('/api/v2/outlook', {plot_id: plot.id, as_of: asOf})).then(value => {
+    if (view.isConnected) q(view, '#green-outlook-panel').innerHTML = outlookMarkup(value);
+    return value;
   }).catch(error => {
     if (view.isConnected) q(view, '#green-outlook-panel').innerHTML = notice(error.message, true);
   });
