@@ -1,42 +1,93 @@
-"""按导入工程边界重算归档影像指标；保持真实空间支持与来源。"""
+"""Recompute timestamped plot observations and preserve georeferenced pixel maps."""
+
+import argparse
+import gzip
+from hashlib import file_digest
+from io import TextIOWrapper
+import json
+import os
 from pathlib import Path
-import sys,json,argparse,hashlib,os
-ROOT=Path(__file__).resolve().parent
-import numpy as np
-import rasterio
-from rasterio.warp import transform_geom
-from rasterio.features import geometry_mask
-from scipy.ndimage import binary_dilation
+from tempfile import NamedTemporaryFile
+
+from greening_pixels import PROCESSING_VERSION, QUALITY_LEGEND, plot_series
 from server import App
-def run(state=None):
- app=App(state=state);src=ROOT/json.loads((ROOT/'data/source_manifest.json').read_text(encoding='utf-8'))['raw_crops']
- plots=[p for p in app.plots() if p['kind']=='restoration']
- if not plots:print('已更新历史观测区分析。导入工程边界后可计算地块观测。');return
- files=sorted(src.glob('*.tif'))
- if not files:raise ValueError('请连接来源影像目录：'+str(src))
- for plot in plots:
-  rows=[]
-  for file in files:
-   meta=json.loads(file.with_suffix('.json').read_text(encoding='utf-8'))
-   if hashlib.sha256(file.read_bytes()).hexdigest()!=meta['crop_sha256']:raise ValueError('影像校验失败：'+file.name)
-   with rasterio.open(file) as ds:
-    projected=transform_geom('EPSG:4326',ds.crs,plot['geometry'])
-    # A straight-edged polygon is fully within this convex raster rectangle
-    # exactly when all its vertices are within the rectangle.
-    if not all(ds.bounds.left<=x<=ds.bounds.right and ds.bounds.bottom<=y<=ds.bounds.top for x,y in projected['coordinates'][0]):continue
-    mask=geometry_mask([projected],out_shape=(ds.height,ds.width),transform=ds.transform,invert=True)
-    n=int(mask.sum())
-    if not n:continue
-    raw=ds.read();refl=[]
-    for i,source in enumerate(meta['sources'][:3]):
-     rb=source['raster_metadata'][0];refl.append(raw[i].astype(float)*rb.get('scale',.0001)+(0 if meta.get('boa_offset_applied') is True else rb.get('offset',0)))
-    red,green,nir=refl;scl=raw[3];bad=binary_dilation(np.isin(scl,[0,1,2,3,7,8,9,10,11]),iterations=1)
-    valid=mask&~bad&np.isin(scl,[4,5,6])&np.all(raw[:3]>0,axis=0)&((red+nir)>.01)
-    land=valid&np.isin(scl,[4,5]);q=int(land.sum())/n;ndvi=np.divide(nir-red,nir+red,out=np.zeros_like(red),where=valid)
-    water=valid&(scl==6);px=abs(ds.transform.a*ds.transform.e)/10000
-    rows.append({'scene_id':meta['item_id'],'date':meta['datetime'][:10],'cell_id':plot['id'],'ndvi':float(np.median(ndvi[land])) if q>=.8 else None,'valid_fraction':float(valid.sum()/n),'land_valid_fraction':q,'water_ha':float(water.sum()*px),'source_resolution_m':abs(ds.transform.a),'crop_sha256':meta['crop_sha256'],'processing_version':'ecology-scl-v1','quality_threshold':.8,'water_method':'SCL6'})
-  target=app.state/('observations_'+plot['id']+'.json');tmp=target.with_suffix('.tmp')
-  tmp.write_text(json.dumps({'boundary_version':plot['version'],'observations':rows},ensure_ascii=False,allow_nan=False),encoding='utf-8');os.replace(tmp,target)
-  print(plot['name'],len(rows),'景',sum(r['ndvi'] is not None for r in rows),'次有效观测',('；请补充完整覆盖地块的影像' if not rows else ''))
-if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('--state');run(p.parse_args().state)
+
+
+ROOT = Path(__file__).resolve().parent
+
+
+def _atomic_json(path, data):
+    with NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as temp:
+        name = Path(temp.name)
+        try:
+            json.dump(data, temp, ensure_ascii=False, allow_nan=False)
+        except BaseException:
+            temp.close()
+            name.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(name, path)
+    finally:
+        name.unlink(missing_ok=True)
+
+
+def _save_plot(app, plot, files):
+    observation_path = app.state / f'observations_{plot["id"]}.json'
+    with NamedTemporaryFile(dir=app.state, delete=False) as temp:
+        temp_path = Path(temp.name)
+    seen_grids = {}
+    try:
+        with temp_path.open('wb') as raw, gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as zipped, \
+                TextIOWrapper(zipped, encoding='utf-8') as store:
+            def write_item(item):
+                store.write(json.dumps(item, ensure_ascii=False, allow_nan=False, separators=(',', ':')) + '\n')
+
+            def store_pixels(row, maps):
+                layers = {}
+                for index, layer in maps.items():
+                    values = layer.pop('values')
+                    key = (layer['source_crs'], layer['resolution_m'], *layer['bounds'])
+                    if key not in seen_grids:
+                        seen_grids[key] = len(seen_grids)
+                        write_item({'type': 'grid', 'id': seen_grids[key], **layer})
+                    layers[index] = {'grid_id': seen_grids[key], 'values': values}
+                write_item({'type': 'observation', 'scene_id': row['scene_id'], 'datetime': row['datetime'],
+                            'provenance': row['provenance'], 'layers': layers})
+
+            write_item({'type': 'manifest', 'processing_version': PROCESSING_VERSION,
+                        'plot_id': plot['id'], 'boundary_version': plot['version'], 'geometry': plot['geometry'],
+                        'exclusions': plot.get('exclusions', []), 'quality_legend': QUALITY_LEGEND})
+            observations = plot_series(app.root, plot, files, calibration=plot.get('calibration'), pixel_sink=store_pixels)
+        with temp_path.open('rb') as raw:
+            digest = file_digest(raw, 'sha256').hexdigest()[:16]
+        pixel_path = app.state / f'pixels_{plot["id"]}_v{plot["version"]}_{digest}.jsonl.gz'
+        os.replace(temp_path, pixel_path)
+    finally:
+        temp_path.unlink(missing_ok=True)
+    _atomic_json(observation_path, {'boundary_version': plot['version'], 'processing_version': PROCESSING_VERSION,
+                                    'pixel_archive': pixel_path.name, 'observations': observations})
+    return observations
+
+
+def run(state=None, plot_id=None):
+    app = App(state=state)
+    manifest = json.loads((ROOT / 'data/source_manifest.json').read_text(encoding='utf-8'))
+    src = ROOT / manifest['raw_crops']
+    plots = [app.plot(plot_id)] if plot_id else [p for p in app.plots() if p['kind'] == 'restoration']
+    if not plots:
+        print('导入工程边界后可计算地块观测，也可用 --plot 选择观测区。')
+        return
+    files = sorted(src.glob('*.tif')) + sorted((ROOT / 'data/imported').glob('*/scene.json'))
+    if not files:
+        raise ValueError(f'请连接来源影像目录：{src}')
+    for plot in plots:
+        rows = _save_plot(app, plot, files)
+        print(plot['name'], len(rows), '景', sum(r['ndvi'] is not None for r in rows), '次有效观测')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--state')
+    parser.add_argument('--plot')
+    args = parser.parse_args()
+    run(args.state, args.plot)
