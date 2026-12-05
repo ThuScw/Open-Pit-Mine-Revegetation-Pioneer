@@ -1,0 +1,253 @@
+{
+  "schema_version": 1,
+  "project_version": "2.0.0",
+  "passed": true,
+  "checks": [
+    {
+      "name": "本地归档和入库产品完整性",
+      "archive_scenes": 82,
+      "imported_scenes": 13,
+      "by_source": {
+        "s2": 8,
+        "hls-l30": 3,
+        "hls-s30": 2
+      },
+      "status": "passed"
+    },
+    {
+      "name": "演示数据库与离线接口",
+      "plot_id": "P-80d748b8",
+      "reference_plots": 6,
+      "as_of": "2026-08-31",
+      "status": "passed"
+    },
+    {
+      "name": "逐景时间与北京时间窗口",
+      "date_beijing": "2026-08-20",
+      "observations": 93,
+      "unfilled_windows": {
+        "6": {
+          "windows": 4,
+          "empty": 3
+        },
+        "1": {
+          "windows": 24,
+          "empty": 23
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "name": "空间面积、质量掩膜与多波段对比",
+      "products": {
+        "archive": {
+          "scenes": [
+            "S2B_51TWG_20230712_0_L2A",
+            "S2A_51TWG_20240711_0_L2A",
+            "S2B_51TWG_20250711_1_L2A"
+          ],
+          "resolution_m": 20,
+          "transition_fvc": 0.7,
+          "planned_ha": 138.27234162740868,
+          "common_valid_ha": 136.87768636677765,
+          "missing_ha": 1.3946552606310263,
+          "fvc_before_pct": 53.584086794163696,
+          "fvc_after_pct": 63.943164672124205,
+          "delta_fvc_pp": 10.359077877960512,
+          "gain_ha": 19.62177383389212,
+          "loss_ha": 2.1117325032092693,
+          "retention_rate_pct": 100.0
+        },
+        "sentinel2_native": {
+          "scenes": [
+            "S2C_MSIL2A_20260721T023531_N0512_R089_T51TWG_20260721T060953--f6eb6cf177b81b14",
+            "S2C_MSIL2A_20260820T023531_N0512_R089_T51TWG_20260820T060310--f6eb6cf177b81b14"
+          ],
+          "resolution_m": 10,
+          "ndre_bsi_resolution_m": 20,
+          "transition_fvc": 0.55,
+          "planned_ha": 138.27234162740865,
+          "common_valid_ha": 119.98048418644491,
+          "missing_ha": 18.29185744096374,
+          "fvc_before_pct": 65.18464902701635,
+          "fvc_after_pct": 67.64659631116166,
+          "delta_fvc_pp": 2.46194728414532,
+          "gain_ha": 1.6859643069525925,
+          "loss_ha": 1.631199694013637,
+          "retention_rate_pct": null
+        },
+        "hls-l30": {
+          "scenes": [
+            "HLS.L30.T51TWG.2023236T022752.v2.0--f6eb6cf177b81b14"
+          ],
+          "resolution_m": 30,
+          "quality_status": "accepted",
+          "planned_ha": 138.27234162733006,
+          "common_valid_ha": 127.91726293262978,
+          "missing_ha": 10.355078694700282,
+          "fvc_before_pct": null,
+          "fvc_after_pct": 61.449749749886365,
+          "delta_fvc_pp": null,
+          "gain_ha": null,
+          "loss_ha": null,
+          "retention_rate_pct": null
+        },
+        "hls-s30": {
+          "scenes": [
+            "HLS.S30.T51TWG.2025227T023611.v2.0--f6eb6cf177b81b14"
+          ],
+          "resolution_m": 30,
+          "quality_status": "no_valid",
+          "planned_ha": 138.27234162733006,
+          "common_valid_ha": 0.0,
+          "missing_ha": 138.27234162733006,
+          "fvc_before_pct": null,
+          "fvc_after_pct": null,
+          "delta_fvc_pp": null,
+          "gain_ha": null,
+          "loss_ha": null,
+          "retention_rate_pct": null
+        },
+        "landsat_pair": {
+          "scenes": [
+            "HLS.L30.T51TWG.2023156T022727.v2.0--f6eb6cf177b81b14",
+            "HLS.L30.T51TWG.2023236T022752.v2.0--f6eb6cf177b81b14"
+          ],
+          "resolution_m": 30,
+          "planned_ha": 138.27234162733006,
+          "common_valid_ha": 113.10254105175893,
+          "missing_ha": 25.16980057557113,
+          "fvc_before_pct": 48.89487983695263,
+          "fvc_after_pct": 68.45174301541354,
+          "delta_fvc_pp": 19.55686317846091,
+          "gain_ha": 32.587259424851126,
+          "loss_ha": 0.0,
+          "retention_rate_pct": null
+        },
+        "cloud_example": {
+          "scenes": [
+            "HLS.S30.T51TWG.2025227T023611.v2.0--f6eb6cf177b81b14"
+          ],
+          "planned_ha": 138.27234162733006,
+          "common_valid_ha": 0.0,
+          "missing_ha": 138.27234162733006,
+          "fvc_before_pct": null,
+          "fvc_after_pct": null,
+          "delta_fvc_pp": null,
+          "gain_ha": null,
+          "loss_ha": null,
+          "retention_rate_pct": null
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "name": "半年及一年滚动回测",
+      "demo": {
+        "plot_id": "P-80d748b8",
+        "plot_name": "西北坡面演示地块",
+        "as_of": "2026-08-31",
+        "backtests": [
+          {
+            "months": 6,
+            "years": [
+              2025,
+              2026
+            ],
+            "n": 2,
+            "mae": 0.1322706287250231,
+            "baseline_mae": 0.17035107854676446,
+            "last_year_mae": 0.11845282664770257,
+            "coverage": 0.5,
+            "width": 0.09920178896861187
+          },
+          {
+            "months": 12,
+            "years": [
+              2025,
+              2026
+            ],
+            "n": 2,
+            "mae": 0.1322706287250231,
+            "baseline_mae": 0.17035107854676446,
+            "last_year_mae": 0.11845282664770257,
+            "coverage": 0.5,
+            "width": 0.09920178896861187
+          }
+        ]
+      },
+      "reference": {
+        "plot_id": "G1",
+        "plot_name": "西北观测区",
+        "as_of": "2026-08-31",
+        "backtests": [
+          {
+            "months": 6,
+            "years": [
+              2023,
+              2024,
+              2025,
+              2026
+            ],
+            "n": 4,
+            "mae": 0.20651284198395803,
+            "baseline_mae": 0.22069559478931633,
+            "last_year_mae": 0.07303853855229572,
+            "coverage": 0.25,
+            "width": 0.36519147725989914
+          },
+          {
+            "months": 12,
+            "years": [
+              2024,
+              2025,
+              2026
+            ],
+            "n": 3,
+            "mae": 0.11652562238409153,
+            "baseline_mae": 0.20396940151256762,
+            "last_year_mae": 0.08003539494227063,
+            "coverage": 0.3333333333333333,
+            "width": 0.3947963637651711
+          }
+        ]
+      },
+      "status": "passed"
+    },
+    {
+      "name": "预计算演示地块和参考区时序",
+      "plots": [
+        {
+          "plot_id": "P-80d748b8",
+          "file": "data/validated_series/d683f75abefc94aaba52cd7d33b292bb6bee39e5ddaad2a59d4d45b6a1dc26c0.json"
+        },
+        {
+          "plot_id": "G1",
+          "file": "data/validated_series/cbda2cdc33e4dbd4ef243165119e81cd515e5f2fc7036315216c23891a17b673.json"
+        },
+        {
+          "plot_id": "G2",
+          "file": "data/validated_series/ae722e65d26158f767942baff8856776b3793e7ec0b54e7ad82cd1e073f057b6.json"
+        },
+        {
+          "plot_id": "G3",
+          "file": "data/validated_series/328fff4f5b8d9f2aa19e7a1657aefc28374aaefef889d5ab9c9719a697df0ec4.json"
+        },
+        {
+          "plot_id": "G4",
+          "file": "data/validated_series/9b342dea537eb61e6b3f6637e42248a37f965d73036ec93672d3f6681c5dc4e7.json"
+        },
+        {
+          "plot_id": "G5",
+          "file": "data/validated_series/67722ffa520c47c14f3a14e2b70cb08cad14e17a44437608ff91f0e27ed440c7.json"
+        },
+        {
+          "plot_id": "G6",
+          "file": "data/validated_series/37ab117c4ff543222b882a390b058ac579bb17308df6d2f93dcd57bbb2c58e07.json"
+        }
+      ],
+      "written": 7,
+      "status": "passed"
+    }
+  ]
+}

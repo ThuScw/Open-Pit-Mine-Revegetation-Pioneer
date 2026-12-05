@@ -13,4 +13,8 @@ https://registry.opendata.aws/sentinel-2-l2a-cogs/
 高程来自 Copernicus DEM GLO-30，来源与处理记录见 `data/terrain_provenance.json`：
 https://registry.opendata.aws/copernicus-dem/
 
+2.0 新增裁片含经处理的 Copernicus Sentinel 数据（2018、2019、2020、2026），以及 NASA HLS v2 L30 和 S30（2023–2025）。每一景元数据保留产品标识、目录、传感器、时间、波段归属和访问来源。
+
+[Copernicus 数据空间](https://dataspace.copernicus.eu/) · [NASA HLS](https://hls.gsfc.nasa.gov/data-products/) · [HLS v2 镜像目录](https://planetarycomputer.microsoft.com/dataset/group/hls2)
+
 项目标志由项目团队提供；清华大学校徽与校名图片来源记录保留在 `web/assets/brand` 中。

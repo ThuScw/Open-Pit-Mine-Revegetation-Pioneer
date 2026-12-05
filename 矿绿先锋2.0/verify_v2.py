@@ -289,6 +289,23 @@ def check_products(api, plot, series, archive, imported, root):
                                    'quality_status': observation['quality']['status'], **result}
     require(any(product_results[source]['common_valid_ha'] > 0 for source in ('hls-l30', 'hls-s30')),
             '演示范围内两种 HLS 产品均无有效像元')
+    clear_landsat = [r['scene_id'] for r in rows if r['scene_id'] in imported
+                     and imported[r['scene_id']]['source'] == 'hls-l30'
+                     and r['quality']['status'] == 'accepted']
+    if len(clear_landsat) >= 2:
+        ids = clear_landsat[-2:]
+        comparison = api.compare(plot['id'], ids)
+        metrics = check_map(comparison, plot, ids, resolution=30)
+        require(metrics['common_valid_ha'] > 0, '两期 Landsat 观测无共同有效面积')
+        product_results['landsat_pair'] = {'scenes': ids, 'resolution_m': 30, **metrics}
+    cloud_example = next((k for k,v in imported.items() if k in available and
+                          v.get('id') == 'HLS.S30.T51TWG.2025227T023611.v2.0'), None)
+    if cloud_example:
+        result = api.compare(plot['id'], [cloud_example])
+        metrics = check_map(result, plot, [cloud_example], resolution=30)
+        require(result['quality']['status'] == 'no_valid' and metrics['fvc_after_pct'] is None,
+                '已知云遮 S30 场景产生了地块覆盖度')
+        product_results['cloud_example'] = {'scenes': [cloud_example], **metrics}
     return product_results
 
 

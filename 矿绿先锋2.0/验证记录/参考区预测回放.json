@@ -1,0 +1,515 @@
+{
+  "as_of": "2026-12-05",
+  "site_count": 6,
+  "sites": [
+    {
+      "id": "G1",
+      "name": "西北观测区"
+    },
+    {
+      "id": "G2",
+      "name": "中北观测区"
+    },
+    {
+      "id": "G3",
+      "name": "东北观测区"
+    },
+    {
+      "id": "G4",
+      "name": "西南观测区"
+    },
+    {
+      "id": "G5",
+      "name": "中南观测区"
+    },
+    {
+      "id": "G6",
+      "name": "东南观测区"
+    }
+  ],
+  "target": "同一参考区 6—8 月合格 Sentinel-2 NDVI 观测峰值，至少两个夏季月份有观测。",
+  "training": "每次只使用其他参考区起报前已完成季节的卫星数据。重叠范围、非参考区和少于两个完整夏季的区不纳入拟合。",
+  "availability": "起报截点为北京时间当日结束。场景须已采集，且已知生成和目录入库时间均不晚于该截点。没有可追溯时间的场景不参与。仅有产品生成时间时，该时刻是可得性下界，尚缺历史目录发布快照。",
+  "model": "按地块间距离倒数合并参考区近年加权绿度。较早起报用上一夏季观测，较晚起报可用上一秋季观测。满足样本要求时以参考区内中心化信号拟合固定惩罚的岭回归校正。",
+  "baselines": "使用其他参考区各自历史中位数的中位数。有至少两个参考区可用时，另列上一年峰值按距离加权结果。",
+  "ranking_rule": "每年在同时有实测峰值和预测值的参考区中分别排序。至少有两个可比区才排序，最低三分之一向上取整，边界并列同时纳入。",
+  "scope": "六个参考区是同一矿区的相邻研究网格，可能共享环境和边缘混合像元。尚无独立工程的留出结果、经核验的目标覆盖度或现场达标真值。相对落后表示参考区 NDVI 排名。工程达标尚无法据此验证。",
+  "results": [
+    {
+      "months": 6,
+      "evaluated_site_years": 5,
+      "independent_year_count": 3,
+      "years": [
+        2024,
+        2025,
+        2026
+      ],
+      "no_model_site_years": 40,
+      "no_truth_site_years": 9,
+      "mae": 0.37566323422396775,
+      "median_baseline_mae": 0.3674795448105667,
+      "last_year_baseline_site_years": 5,
+      "last_year_baseline_mae": 0.30928208588524086,
+      "model_mae_on_last_year_subset": 0.37566323422396775,
+      "lagging": {
+        "ranked_years": 2,
+        "hits": 0,
+        "misses": 2,
+        "false_alerts": 2,
+        "precision": 0.0,
+        "recall": 0.0,
+        "by_year": [
+          {
+            "year": 2024,
+            "comparable_site_count": 2,
+            "predicted_order": [
+              "G6",
+              "G4"
+            ],
+            "actual_order": [
+              "G4",
+              "G6"
+            ],
+            "predicted_lagging": [
+              "G6"
+            ],
+            "actual_lagging": [
+              "G4"
+            ],
+            "hits": [],
+            "misses": [
+              "G4"
+            ],
+            "false_alerts": [
+              "G6"
+            ]
+          },
+          {
+            "year": 2025,
+            "comparable_site_count": 2,
+            "predicted_order": [
+              "G6",
+              "G4"
+            ],
+            "actual_order": [
+              "G4",
+              "G6"
+            ],
+            "predicted_lagging": [
+              "G6"
+            ],
+            "actual_lagging": [
+              "G4"
+            ],
+            "hits": [],
+            "misses": [
+              "G4"
+            ],
+            "false_alerts": [
+              "G6"
+            ]
+          }
+        ],
+        "insufficient_for_ranking": [
+          {
+            "year": 2018,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2019,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2020,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2021,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2022,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2023,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2026,
+            "comparable_site_count": 1
+          }
+        ]
+      },
+      "folds": [
+        {
+          "site_id": "G4",
+          "target_year": 2024,
+          "origin": "2024-02-29",
+          "prediction": 0.33274975163452813,
+          "median_baseline": 0.2332207459092912,
+          "last_year_baseline": 0.4234078896349011,
+          "training_sites": [
+            "G1",
+            "G2"
+          ],
+          "training_years": [
+            2020,
+            2021,
+            2022,
+            2023
+          ],
+          "training_site_year_samples": 7,
+          "signal_pairs": 0,
+          "ridge_slope": null,
+          "actual_peak_ndvi": 0.5525794195815672,
+          "actual_peak_date": "2024-06-26",
+          "actual_summer_observed_days": 5
+        },
+        {
+          "site_id": "G6",
+          "target_year": 2024,
+          "origin": "2024-02-29",
+          "prediction": 0.210509188934476,
+          "median_baseline": 0.2332207459092912,
+          "last_year_baseline": 0.27220879914408636,
+          "training_sites": [
+            "G1",
+            "G2"
+          ],
+          "training_years": [
+            2020,
+            2021,
+            2022,
+            2023
+          ],
+          "training_site_year_samples": 7,
+          "signal_pairs": 0,
+          "ridge_slope": null,
+          "actual_peak_ndvi": 0.6990416990416991,
+          "actual_peak_date": "2024-06-26",
+          "actual_summer_observed_days": 3
+        },
+        {
+          "site_id": "G4",
+          "target_year": 2025,
+          "origin": "2025-02-28",
+          "prediction": 0.31758171477375935,
+          "median_baseline": 0.2509194827799889,
+          "last_year_baseline": 0.4085365675538459,
+          "training_sites": [
+            "G1",
+            "G2"
+          ],
+          "training_years": [
+            2018,
+            2019,
+            2020,
+            2021,
+            2022,
+            2023,
+            2024
+          ],
+          "training_site_year_samples": 13,
+          "signal_pairs": 4,
+          "ridge_slope": -0.08716159719574997,
+          "actual_peak_ndvi": 0.6667091945224122,
+          "actual_peak_date": "2025-08-15",
+          "actual_summer_observed_days": 2
+        },
+        {
+          "site_id": "G6",
+          "target_year": 2025,
+          "origin": "2025-02-28",
+          "prediction": 0.1997704128366087,
+          "median_baseline": 0.2509194827799889,
+          "last_year_baseline": 0.23764426291857726,
+          "training_sites": [
+            "G1",
+            "G2"
+          ],
+          "training_years": [
+            2018,
+            2019,
+            2020,
+            2021,
+            2022,
+            2023,
+            2024
+          ],
+          "training_site_year_samples": 13,
+          "signal_pairs": 4,
+          "ridge_slope": -0.08716159719574997,
+          "actual_peak_ndvi": 0.7845336481700119,
+          "actual_peak_date": "2025-07-06",
+          "actual_summer_observed_days": 9
+        },
+        {
+          "site_id": "G1",
+          "target_year": 2026,
+          "origin": "2026-02-28",
+          "prediction": 0.47639524918417236,
+          "median_baseline": 0.6096443070519897,
+          "last_year_baseline": 0.5271145398057685,
+          "training_sites": [
+            "G2",
+            "G4",
+            "G6"
+          ],
+          "training_years": [
+            2018,
+            2019,
+            2020,
+            2022,
+            2023,
+            2024,
+            2025
+          ],
+          "training_site_year_samples": 11,
+          "signal_pairs": 7,
+          "ridge_slope": 0.03412109062657345,
+          "actual_peak_ndvi": 0.712458527167693,
+          "actual_peak_date": "2026-08-20",
+          "actual_summer_observed_days": 2
+        }
+      ]
+    },
+    {
+      "months": 12,
+      "evaluated_site_years": 5,
+      "independent_year_count": 3,
+      "years": [
+        2024,
+        2025,
+        2026
+      ],
+      "no_model_site_years": 40,
+      "no_truth_site_years": 9,
+      "mae": 0.35322577937907773,
+      "median_baseline_mae": 0.3412185129168864,
+      "last_year_baseline_site_years": 5,
+      "last_year_baseline_mae": 0.30928208588524086,
+      "model_mae_on_last_year_subset": 0.35322577937907773,
+      "lagging": {
+        "ranked_years": 2,
+        "hits": 0,
+        "misses": 2,
+        "false_alerts": 2,
+        "precision": 0.0,
+        "recall": 0.0,
+        "by_year": [
+          {
+            "year": 2024,
+            "comparable_site_count": 2,
+            "predicted_order": [
+              "G6",
+              "G4"
+            ],
+            "actual_order": [
+              "G4",
+              "G6"
+            ],
+            "predicted_lagging": [
+              "G6"
+            ],
+            "actual_lagging": [
+              "G4"
+            ],
+            "hits": [],
+            "misses": [
+              "G4"
+            ],
+            "false_alerts": [
+              "G6"
+            ]
+          },
+          {
+            "year": 2025,
+            "comparable_site_count": 2,
+            "predicted_order": [
+              "G6",
+              "G4"
+            ],
+            "actual_order": [
+              "G4",
+              "G6"
+            ],
+            "predicted_lagging": [
+              "G6"
+            ],
+            "actual_lagging": [
+              "G4"
+            ],
+            "hits": [],
+            "misses": [
+              "G4"
+            ],
+            "false_alerts": [
+              "G6"
+            ]
+          }
+        ],
+        "insufficient_for_ranking": [
+          {
+            "year": 2018,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2019,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2020,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2021,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2022,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2023,
+            "comparable_site_count": 0
+          },
+          {
+            "year": 2026,
+            "comparable_site_count": 1
+          }
+        ]
+      },
+      "folds": [
+        {
+          "site_id": "G4",
+          "target_year": 2024,
+          "origin": "2023-08-31",
+          "prediction": 0.36324540672549693,
+          "median_baseline": 0.298873325643492,
+          "last_year_baseline": 0.4234078896349011,
+          "training_sites": [
+            "G1",
+            "G2"
+          ],
+          "training_years": [
+            2021,
+            2022,
+            2023
+          ],
+          "training_site_year_samples": 5,
+          "signal_pairs": 2,
+          "ridge_slope": null,
+          "actual_peak_ndvi": 0.5525794195815672,
+          "actual_peak_date": "2024-06-26",
+          "actual_summer_observed_days": 5
+        },
+        {
+          "site_id": "G6",
+          "target_year": 2024,
+          "origin": "2023-08-31",
+          "prediction": 0.22820850385505445,
+          "median_baseline": 0.298873325643492,
+          "last_year_baseline": 0.27220879914408636,
+          "training_sites": [
+            "G1",
+            "G2"
+          ],
+          "training_years": [
+            2021,
+            2022,
+            2023
+          ],
+          "training_site_year_samples": 5,
+          "signal_pairs": 2,
+          "ridge_slope": null,
+          "actual_peak_ndvi": 0.6990416990416991,
+          "actual_peak_date": "2024-06-26",
+          "actual_summer_observed_days": 3
+        },
+        {
+          "site_id": "G4",
+          "target_year": 2025,
+          "origin": "2024-08-31",
+          "prediction": 0.3630135566832253,
+          "median_baseline": 0.2509194827799889,
+          "last_year_baseline": 0.4085365675538459,
+          "training_sites": [
+            "G1",
+            "G2"
+          ],
+          "training_years": [
+            2018,
+            2019,
+            2020,
+            2021,
+            2022,
+            2023,
+            2024
+          ],
+          "training_site_year_samples": 13,
+          "signal_pairs": 10,
+          "ridge_slope": 0.29869138552093916,
+          "actual_peak_ndvi": 0.6667091945224122,
+          "actual_peak_date": "2025-08-15",
+          "actual_summer_observed_days": 2
+        },
+        {
+          "site_id": "G6",
+          "target_year": 2025,
+          "origin": "2024-08-31",
+          "prediction": 0.21985988735409778,
+          "median_baseline": 0.2509194827799889,
+          "last_year_baseline": 0.23764426291857726,
+          "training_sites": [
+            "G1",
+            "G2"
+          ],
+          "training_years": [
+            2018,
+            2019,
+            2020,
+            2021,
+            2022,
+            2023,
+            2024
+          ],
+          "training_site_year_samples": 13,
+          "signal_pairs": 10,
+          "ridge_slope": 0.29869138552093916,
+          "actual_peak_ndvi": 0.7845336481700119,
+          "actual_peak_date": "2025-07-06",
+          "actual_summer_observed_days": 9
+        },
+        {
+          "site_id": "G1",
+          "target_year": 2026,
+          "origin": "2025-08-31",
+          "prediction": 0.4748662369701203,
+          "median_baseline": 0.6096443070519897,
+          "last_year_baseline": 0.5271145398057685,
+          "training_sites": [
+            "G2",
+            "G4",
+            "G6"
+          ],
+          "training_years": [
+            2018,
+            2019,
+            2020,
+            2022,
+            2023,
+            2024,
+            2025
+          ],
+          "training_site_year_samples": 11,
+          "signal_pairs": 5,
+          "ridge_slope": -0.09390058271678701,
+          "actual_peak_ndvi": 0.712458527167693,
+          "actual_peak_date": "2026-08-20",
+          "actual_summer_observed_days": 2
+        }
+      ]
+    }
+  ]
+}

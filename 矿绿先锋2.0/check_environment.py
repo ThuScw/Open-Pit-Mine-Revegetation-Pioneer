@@ -1,17 +1,31 @@
+"""Check the portable runtime and the local observation inventory."""
 from pathlib import Path
-import hashlib,json,platform,sys
-ROOT=Path(__file__).resolve().parent
-try:
- import numpy,rasterio,scipy,sqlite3
- print('Python:',sys.version.split()[0],platform.machine())
- print('numpy:',numpy.__version__,'rasterio:',rasterio.__version__,'scipy:',scipy.__version__)
- files=list((ROOT/'data/raw/crops').glob('*.tif'))
- assert len(files)==82,f'应有82景影像，当前为{len(files)}景'
- for f in files:
-  meta=json.loads(f.with_suffix('.json').read_text(encoding='utf-8'))
-  assert hashlib.sha256(f.read_bytes()).hexdigest()==meta['crop_sha256'],f.name+' 校验失败'
- with rasterio.open(files[0]) as ds:print('栅格读取:',ds.width,ds.height,ds.count,'波段')
- assert (ROOT/'web/assets/terrain.json').exists()
- print('检查通过：运行环境、82景影像及地图资源齐全。')
-except Exception as e:
- print('检查未通过：',e);sys.exit(1)
+import platform
+import sys
+
+ROOT = Path(__file__).resolve().parent
+
+
+def main():
+    import numpy
+    import rasterio
+    import scipy
+    from verify_v2 import check_sources
+
+    print(f'Python {sys.version.split()[0]} ({platform.machine()})')
+    print(f'NumPy {numpy.__version__}, rasterio {rasterio.__version__}, SciPy {scipy.__version__}')
+    archive, imported, counts = check_sources(ROOT)
+    for file in ('web/assets/terrain.json', 'web/greening.js', 'web/greening.css',
+                 'runtime/runtime_manifest.json'):
+        if not (ROOT / file).is_file():
+            raise ValueError(f'缺少运行资源 {file}')
+    with rasterio.open(next((ROOT / 'data/raw/crops').glob('*.tif'))) as raster:
+        print(f'归档栅格读取成功，宽 {raster.width}、高 {raster.height}、{raster.count} 个波段')
+    print(f'校验通过。归档 {len(archive)} 景，新增 {len(imported)} 景，分产品计数 {counts}')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ImportError, OSError, ValueError, KeyError) as error:
+        sys.exit(f'检查未通过。{error}')
