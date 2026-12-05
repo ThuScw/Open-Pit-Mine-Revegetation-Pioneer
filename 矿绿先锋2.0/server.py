@@ -239,6 +239,16 @@ class Handler(BaseHTTPRequestHandler):
   except OSError as e:return self.send({'error':'数据访问失败：'+str(e)},502)
  def do_POST(self):
   if not self.host():return self.send({'error':'地址无效'},403)
+  if self.path=='/api/local/stop':
+   key=getattr(self.server,'stop_key',None)
+   if not key or self.headers.get('Origin') or not secrets.compare_digest(self.headers.get('X-Minegreen-Stop',''),key):
+    return self.send({'error':'停止服务需要本地启动器凭据'},403)
+   with self.server.app.db() as db:
+    if db.execute("SELECT 1 FROM jobs WHERE status='running'").fetchone():
+     return self.send({'error':'影像分析正在进行，请完成后再停止。'},409)
+   self.send({'stopping':True})
+   self.server.shutdown()
+   return
   origin=self.headers.get('Origin');allowed=[f'http://127.0.0.1:{self.server.server_port}',f'http://localhost:{self.server.server_port}']
   if (origin and origin not in allowed) or self.headers.get('X-Ecology-Token')!=self.server.app.token:return self.send({'error':'请刷新会话后重试'},403)
   try:
@@ -263,6 +273,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
  parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8766);parser.add_argument('--state');args=parser.parse_args()
  server=ThreadingHTTPServer(('127.0.0.1',args.port),Handler);server.app=App(state=args.state,recover=True)
+ server.stop_key=os.environ.pop('MINEGREEN_STOP_KEY',None)
  print(f'矿绿先锋 http://127.0.0.1:{args.port}',flush=True)
  try:server.serve_forever()
  except KeyboardInterrupt:pass

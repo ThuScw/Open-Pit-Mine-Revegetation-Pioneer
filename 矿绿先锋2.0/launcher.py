@@ -1,5 +1,7 @@
 """Portable local launcher. No installed Python or Codex required."""
 import argparse,hashlib,json,os,signal,socket,subprocess,sys,time,urllib.request,webbrowser
+import secrets
+from urllib.error import HTTPError
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
@@ -27,12 +29,13 @@ def start(state,preferred,no_browser):
    except OSError:
     continue
    finally:probe.close()
+   stop_key=secrets.token_hex(32)
    with (state/'server.log').open('ab') as out,(state/'server_error.log').open('ab') as err:
-    p=subprocess.Popen([sys.executable,'-X','utf8',str(ROOT/'server.py'),'--port',str(port),'--state',str(state)],cwd=ROOT,stdin=subprocess.DEVNULL,stdout=out,stderr=err,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    p=subprocess.Popen([sys.executable,'-X','utf8',str(ROOT/'server.py'),'--port',str(port),'--state',str(state)],cwd=ROOT,stdin=subprocess.DEVNULL,stdout=out,stderr=err,env={**os.environ,'MINEGREEN_STOP_KEY':stop_key},creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
    for _ in range(60):
     if p.poll() is not None:break
     if own(snapshot(port),state):
-     record.write_text(json.dumps({'pid':p.pid,'port':port}),encoding='utf-8')
+     record.write_text(json.dumps({'pid':p.pid,'port':port,'stop_key':stop_key}),encoding='utf-8')
      break
     time.sleep(.25)
    else:raise RuntimeError('启动超时，请查看 '+str(state/'server_error.log'))
@@ -51,6 +54,20 @@ def stop(state):
  snap=snapshot(port)
  if not own(snap,state):print('本目录的服务已停止。');return
  if any(j['status']=='running' for j in snap.get('jobs',[])):raise RuntimeError('影像分析正在进行，请完成后再停止。')
+ if saved.get('stop_key'):
+  request=urllib.request.Request(f'http://127.0.0.1:{port}/api/local/stop',method='POST',
+                                headers={'X-Minegreen-Stop':saved['stop_key']})
+  try:
+   with OPENER.open(request,timeout=5) as response:json.load(response)
+  except HTTPError as error:
+   raise RuntimeError(json.load(error).get('error','服务停止请求失败')) from error
+  for _ in range(30):
+   if not own(snapshot(port),state):break
+   time.sleep(.1)
+  else:raise RuntimeError('服务正在停止，请稍后再试。')
+  if record.exists() and json.loads(record.read_text(encoding='utf-8'))==saved:record.unlink()
+  print('本目录的矿绿先锋服务已停止。')
+  return
  command="[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process -Filter 'ProcessId="+str(pid)+"' | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"
  reply=subprocess.run(['powershell.exe','-NoProfile','-Command',command],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=20,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
  if reply.returncode or not reply.stdout.strip():raise RuntimeError('无法读取服务进程，请关闭对应的本机服务进程。')

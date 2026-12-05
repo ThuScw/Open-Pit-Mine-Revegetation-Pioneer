@@ -60,4 +60,21 @@ class WorkflowTests(unittest.TestCase):
    with opener.open(urllib.request.Request(base+'/api/tasks',data=b'{"plot_id":"G1"}',headers={'X-Ecology-Token':self.app.token})) as r:self.assertIn('id',json.load(r))
   finally:s.shutdown();s.server_close()
 
+ def test_launcher_can_stop_an_idle_local_instance(self):
+  s=ThreadingHTTPServer(('127.0.0.1',0),Handler);s.app=self.app;s.stop_key='test-launcher-key'
+  worker=threading.Thread(target=s.serve_forever,daemon=True);worker.start()
+  opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+  url=f'http://127.0.0.1:{s.server_port}/api/local/stop'
+  def request(key):return urllib.request.Request(url,method='POST',headers={'X-Minegreen-Stop':key})
+  try:
+   with self.assertRaises(urllib.error.HTTPError) as denied:opener.open(request('other'))
+   self.assertEqual(denied.exception.code,403)
+   with self.app.db() as db:db.execute("INSERT INTO jobs VALUES('x','running','{}')")
+   with self.assertRaises(urllib.error.HTTPError) as busy:opener.open(request(s.stop_key))
+   self.assertEqual(busy.exception.code,409)
+   with self.app.db() as db:db.execute("UPDATE jobs SET status='succeeded' WHERE id='x'")
+   with opener.open(request(s.stop_key)) as response:self.assertTrue(json.load(response)['stopping'])
+   worker.join(3);self.assertFalse(worker.is_alive())
+  finally:s.shutdown();s.server_close()
+
 if __name__=='__main__':unittest.main(verbosity=2)
