@@ -1,0 +1,123 @@
+.green-workbench {
+  max-width: 1510px;
+  margin-inline: auto;
+  display: grid;
+  gap: 16px;
+}
+.green-workbench .page-heading {margin-bottom: 0}
+.green-workbench .page-heading p {margin: 5px 0 0; font-size: 13px}
+.green-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(285px, 337px);
+  gap: 16px;
+  align-items: start;
+}
+.green-primary,
+.green-controls,
+#green-analysis {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.green-panel {min-width: 0; overflow: hidden}
+.green-panel .panel-head h2 {font-size: 16px; letter-spacing: .02em}
+.green-panel .panel-body {min-width: 0}
+.green-panel h3 {font-size: 14px; margin: 18px 0 10px}
+.green-note {color: var(--muted); line-height: 1.55; font-size: 12px; margin: 0 0 9px}
+.green-panel .green-note:last-child {margin-bottom: 0}
+.green-error {color: #ffc1b8}
+.green-field {
+  margin: 0 0 11px;
+  display: grid;
+  gap: 5px;
+  color: #bed0e3;
+  font-size: 12px;
+  min-width: 0;
+}
+.green-field input,
+.green-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 35px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.green-inline-field {display: flex; align-items: center; gap: 7px; font-size: 12px; margin: 0; white-space: nowrap}
+.green-inline-field select,
+.green-inline-field input {font-size: 12px; min-height: 34px; padding: 4px 8px}
+.green-inline-field[hidden] {display: none}
+.green-window-controls {display: flex; flex-wrap: wrap; align-items: center; gap: 10px}
+.green-numbers {display: grid; grid-template-columns: 1fr 1fr; gap: 8px}
+.green-map-tabs,
+.green-actions {display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 11px}
+.green-actions {margin-top: 15px}
+.green-actions button {flex: 1 1 auto; padding: 7px 8px}
+#green-control-status,
+#green-discovery-status {font-size: 12px; color: var(--muted); line-height: 1.5}
+.green-map-tabs button {padding: 6px 13px; min-height: 33px}
+.green-map-tabs button[aria-pressed="true"] {
+  background: #104b61;
+  border-color: #4dabbc;
+  color: #ecfcff;
+}
+.green-maps {
+  display: grid;
+  grid-template-columns: repeat(var(--maps, 1), minmax(0, 1fr));
+  gap: 9px;
+}
+.green-maps figure {min-width: 0; margin: 0; overflow: hidden; border: 1px solid #30516a; border-radius: 3px}
+.green-maps figcaption {padding: 7px 10px; color: #d2e7f3; background: #132c43; font-size: 12px}
+.green-maps canvas {display: block; width: 100%; height: auto; cursor: crosshair}
+.green-maps[style="--maps:1"] canvas {max-height: 560px; object-fit: contain; background: #102438}
+.green-legend {display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 12px 0 7px; color: #c7dae9; font-size: 11px}
+.green-legend span {display: inline-flex; align-items: center; gap: 5px}
+.green-legend i {width: 11px; height: 11px; border-radius: 2px; background: var(--swatch)}
+.green-map-readout {margin: 5px 0 0; min-height: 18px; color: var(--muted); font-size: 12px}
+.green-metrics {margin: 0 0 12px; font-size: 13px}
+.green-metrics > div {display: flex; gap: 12px; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 7px 0}
+.green-metrics dt {color: #acc1d1}
+.green-metrics dd {margin: 0; color: #e9f7f3; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right}
+.green-metrics > div:first-child {padding-top: 0}
+.green-notes {padding-left: 19px; margin: 0; color: #c5dce8; font-size: 13px; line-height: 1.6}
+.green-notes li + li {margin-top: 5px}
+.green-panel .green-notes:not(:first-child) {margin-top: 12px}
+.green-panel details, .green-provenance {font-size: 12px}
+.green-panel details > summary, .green-provenance > summary {color: #b8e0eb; padding: 8px 0}
+.green-summary-months {max-height: 430px; overflow: auto; margin-top: 8px}
+.green-month {border-top: 1px solid var(--line)}
+.green-provenance {min-width: 0; padding: 7px 16px}
+.green-table {max-width: 100%; max-height: 390px}
+.green-table th, .green-table td {padding: 7px 9px; font-variant-numeric: tabular-nums}
+.green-table th {position: sticky; top: 0; z-index: 1; white-space: nowrap}
+.green-table td {min-width: 53px}
+.green-scene-id {word-break: break-word; min-width: 160px; display: block}
+.green-discovery {margin-bottom: 16px}
+.green-discover-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(125px, 1.3fr)) repeat(2, minmax(112px, .75fr)) auto;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.green-discover-form .green-field {margin: 0}
+.green-discover-form .primary {min-height: 35px}
+.green-job {padding: 8px 0; color: #c3dce8; font-size: 12px; border-bottom: 1px solid var(--line)}
+.green-job pre {white-space: pre-wrap; overflow-wrap: anywhere; color: #acc1d1}
+#green-import-status:not(:empty), #green-discovery-results:not(:empty) {margin-top: 12px}
+
+@media(max-width: 970px) {
+  .green-layout {grid-template-columns: 1fr}
+  .green-primary, .green-controls {display: contents}
+  .green-layout .green-panel:has(#green-control-panel) {grid-row: 1}
+  .green-layout .green-panel:has(#green-map-panel) {grid-row: 2}
+  .green-layout .green-panel:has(#green-metric-panel) {grid-row: 3}
+  #green-analysis {grid-row: 4}
+  .green-discover-form {grid-template-columns: repeat(2, minmax(125px, 1fr))}
+}
+@media(max-width: 600px) {
+  .green-maps {grid-template-columns: 1fr}
+  .green-workbench .page-heading {flex-wrap: wrap}
+  .green-panel .panel-head {flex-wrap: wrap}
+  .green-workbench .panel-body, .green-discovery .panel-body {padding: 12px}
+}
+

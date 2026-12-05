@@ -1,0 +1,800 @@
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[char]));
+
+const missing = '—';
+const number = (value, decimals = 2) => Number.isFinite(value) ? value.toFixed(decimals) : missing;
+const unit = (value, suffix, decimals = 2) => Number.isFinite(value) ? number(value, decimals) + suffix : missing;
+const fraction = value => unit(Number.isFinite(value) ? value * 100 : null, '%', 1);
+const signed = (value, suffix) => Number.isFinite(value) ? (value > 0 ? '+' : '') + unit(value, suffix) : missing;
+const coordinate = (value, lat, decimals = 4) => Number.isFinite(value) ?
+  Math.abs(value).toFixed(decimals) + '° ' + (lat ? (value < 0 ? 'S' : 'N') : (value < 0 ? 'W' : 'E')) : missing;
+const q = (root, name) => root.querySelector(name);
+const query = (path, params) => path + '?' + new URLSearchParams(params);
+const time = value => value ? String(value).replace('T', ' ').replace(/(?:\.\d+)?\+08:00$/, '') : missing;
+const utc = value => value ? String(value).replace('T', ' ').replace(/(?:\.\d+)?(?:Z|\+00:00)$/, ' UTC') : '采集时刻未归档';
+const beijing = value => Number.isFinite(Date.parse(value)) ? new Date(Date.parse(value) + 288e5).toISOString().slice(0, 19) : null;
+const sceneTime = scene => scene?.beijing_time || scene?.datetime_local || beijing(scene?.acquired_at || scene?.datetime) || scene?.date;
+const sceneId = scene => scene.scene_id || scene.id;
+const earlier = (a, b) => String(a.acquired_at || a.datetime || a.date || '').localeCompare(String(b.acquired_at || b.datetime || b.date || ''));
+const labels = ['基期', '本期', '复查期'];
+const choices = new Map();
+const dataChoices = new Map();
+const categoryColors = {
+  gain: '#65c98c', loss: '#e4804f', retained: '#1d8279', redegraded: '#d34c65',
+  persistent_exposure: '#c5a365', stable: '#526e78', uncertain: '#8f82b6',
+  unknown: '#a7b5c6', observed: '#26846d',
+};
+const fvcColors = ['#b99662', '#d8cd81', '#a7c775', '#5bb466', '#197a56'];
+const changeColors = ['#c6544f', '#ef9b6d', '#d0d3ca', '#7cbc90', '#197a56'];
+const fvcLegend = ['0–20%', '20–40%', '40–60%', '60–80%', '80–100%'];
+const changeLegend = ['≤−20', '−20 至 −5', '−5 至 +5', '+5 至 +20', '≥+20'];
+const mapLayers = [['categories', '分区'], ['fvc', '覆盖度'], ['delta', '覆盖变化']];
+const metricNames = [
+  ['planned_ha', '计划评价范围', ' ha'],
+  ['common_valid_ha', '共同有效面积', ' ha'],
+  ['missing_ha', '缺测面积', ' ha'],
+  ['fvc_before_pct', '基期平均覆盖度', '%'],
+  ['fvc_after_pct', '末期平均覆盖度', '%'],
+  ['delta_fvc_pp', '平均覆盖度变化', ' 个百分点', true],
+  ['gain_ha', '新增复绿面积', ' ha'],
+  ['loss_ha', '覆盖损失面积', ' ha'],
+  ['net_gain_ha', '复绿净变化面积', ' ha', true],
+  ['retained_ha', '保持复绿面积', ' ha'],
+  ['retention_rate_pct', '复绿保持率', '%'],
+  ['persistent_exposure_ha', '持续低覆盖面积', ' ha'],
+  ['redegraded_ha', '再次退化面积', ' ha'],
+];
+
+function button(text, action, classes = '') {
+  return '<button type="button" class="' + classes + '" data-green="' + action + '">' + text + '</button>';
+}
+
+function table(headers, rows, empty = '暂无记录') {
+  return '<div class="table-wrap green-table"><table><thead><tr>' +
+    headers.map(label => '<th scope="col">' + escapeHtml(label) + '</th>').join('') +
+    '</tr></thead><tbody>' + (rows.length ? rows.map(row => '<tr>' +
+      row.map(cell => '<td>' + cell + '</td>').join('') + '</tr>').join('') :
+    '<tr><td colspan="' + headers.length + '">' + escapeHtml(empty) + '</td></tr>') +
+    '</tbody></table></div>';
+}
+
+function panel(title, id, content, action = '') {
+  return '<section class="panel green-panel"><div class="panel-head"><h2>' +
+    title + '</h2>' + action + '</div><div class="panel-body" id="' + id + '">' +
+    content + '</div></section>';
+}
+
+function notice(message, error = false) {
+  return '<p class="green-note' + (error ? ' green-error' : '') + '"' + (error ? ' role="alert"' : '') +
+    '>' + escapeHtml(message) + '</p>';
+}
+
+function metricList(metrics, count) {
+  return '<dl class="green-metrics">' + metricNames.filter(([key]) => Object.hasOwn(metrics, key) &&
+    (count > 1 || !['fvc_before_pct', 'delta_fvc_pp', 'gain_ha', 'loss_ha', 'net_gain_ha',
+      'retained_ha', 'retention_rate_pct', 'persistent_exposure_ha', 'redegraded_ha'].includes(key)))
+    .map(([key, label, suffix, sign]) => '<div><dt>' + label + '</dt><dd>' +
+      (sign ? signed(metrics[key], suffix) : unit(metrics[key], suffix)) + '</dd></div>').join('') + '</dl>';
+}
+
+function legend(colors, names) {
+  return '<div class="green-legend">' + names.map((name, i) => '<span><i style="--swatch:' +
+    colors[i] + '"></i>' + escapeHtml(name) + '</span>').join('') + '</div>';
+}
+
+function mapLegend(map, layer) {
+  if (layer === 'fvc') return legend([...fvcColors, categoryColors.unknown], [...fvcLegend, '缺测']);
+  if (layer === 'delta') return legend([...changeColors, categoryColors.unknown], [...changeLegend.map(v => v + ' pp'), '缺测']);
+  const entries = Object.entries(map.legend || {}).filter(([code]) => categoryColors[code]);
+  return legend(entries.map(([code]) => categoryColors[code]), entries.map(([, name]) => name));
+}
+
+function drawMap(canvas, map, geometry, layer, sceneIndex = 0) {
+  const ctx = canvas.getContext('2d');
+  const [west, south, east, north] = map.bounds;
+  const midpoint = (south + north) / 2;
+  const lonScale = Math.max(0.01, Math.cos(midpoint * Math.PI / 180));
+  const w = canvas.width, h = canvas.height;
+  const scale = Math.min((w - 116) / Math.max((east - west) * lonScale, 1e-8),
+    (h - 84) / Math.max(north - south, 1e-8));
+  const project = ([lon, lat]) => [w / 2 + (lon - (west + east) / 2) * lonScale * scale,
+    h / 2 - (lat - midpoint) * scale];
+  const [left, top] = project([west, north]);
+  const [right, bottom] = project([east, south]);
+  const corners = map.corners?.map(row => row.map(project));
+  const at = (y, x) => corners?.[y]?.[x] || [left + (right - left) * x / map.width,
+    top + (bottom - top) * y / map.height];
+  const cell = (x, y) => [at(y, x), at(y, x + 1), at(y + 1, x + 1), at(y + 1, x)];
+  const path = points => {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+    ctx.closePath();
+  };
+  ctx.fillStyle = '#102438';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#152e43';
+  ctx.fillRect(left, top, right - left, bottom - top);
+  ctx.lineCap = 'round';
+  const matrix = layer === 'fvc' ? map.layers.fvc[sceneIndex] :
+    layer === 'delta' ? map.layers.delta_fvc_pp : map.categories;
+  const colorFor = value => {
+    if (value == null) return categoryColors.unknown;
+    if (layer === 'fvc') return fvcColors[Math.min(4, Math.max(0, Math.floor(value / 20)))];
+    if (layer === 'delta') return changeColors[value <= -20 ? 0 : value < -5 ? 1 : value <= 5 ? 2 : value < 20 ? 3 : 4];
+    return categoryColors[value] || categoryColors.unknown;
+  };
+  const shape = map.geometry || geometry;
+  const rings = shape?.type === 'Polygon' ? shape.coordinates :
+    shape?.type === 'MultiPolygon' ? shape.coordinates.flat() : [];
+  const boundary = new Path2D();
+  for (const ring of rings) {
+    ring.map(project).forEach(([x, y], i) => i ? boundary.lineTo(x, y) : boundary.moveTo(x, y));
+    boundary.closePath();
+  }
+  ctx.save();
+  if (rings.length) ctx.clip(boundary, 'evenodd');
+  matrix?.forEach((row, y) => row.forEach((value, x) => {
+    if (map.categories[y]?.[x] == null) return;
+    path(cell(x, y));
+    ctx.fillStyle = colorFor(value);
+    ctx.fill();
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+  }));
+  ctx.restore();
+  ctx.strokeStyle = '#e8f4f3';
+  ctx.lineWidth = 1.35;
+  ctx.setLineDash([4, 2.5]);
+  ctx.stroke(boundary);
+  ctx.setLineDash([]);
+  ctx.strokeStyle = '#7894aa';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(left, top, right - left, bottom - top);
+  ctx.fillStyle = '#dcecf3';
+  ctx.font = '13px system-ui,sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(coordinate(west, false), left, bottom + 18);
+  ctx.fillText(coordinate(east, false), right, bottom + 18);
+  ctx.textAlign = 'right';
+  ctx.fillText(coordinate(north, true), left - 5, top - 9);
+  ctx.fillText(coordinate(south, true), left - 5, bottom);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 17px system-ui,sans-serif';
+  ctx.fillText('↑ N', w - 28, 29);
+  const metersPerPixel = 111195 / scale;
+  const practical = 87 * metersPerPixel;
+  const exponent = 10 ** Math.floor(Math.log10(practical));
+  const barMeters = [5, 2, 1].map(n => n * exponent).find(n => n <= practical);
+  const barWidth = barMeters / metersPerPixel;
+  ctx.fillStyle = '#dcecf3';
+  ctx.fillRect(w - 17 - barWidth, h - 17, barWidth, 3);
+  ctx.font = '12px system-ui,sans-serif';
+  ctx.fillText(barMeters + ' m', w - 17 - barWidth / 2, h - 23);
+
+  return event => {
+    const rect = canvas.getBoundingClientRect();
+    const pointX = (event.clientX - rect.left) / rect.width * w;
+    const pointY = (event.clientY - rect.top) / rect.height * h;
+    if (rings.length && !ctx.isPointInPath(boundary, pointX, pointY, 'evenodd')) return '请选择地块轮廓内的像元。';
+    const px = Math.floor((pointX - left) / (right - left) * map.width);
+    const py = Math.floor((pointY - top) / (bottom - top) * map.height);
+    for (let y = Math.max(0, py - 3); y <= Math.min(map.height - 1, py + 3); y++) {
+      for (let x = Math.max(0, px - 3); x <= Math.min(map.width - 1, px + 3); x++) {
+        if (map.categories[y]?.[x] == null) continue;
+        path(cell(x, y));
+        if (!ctx.isPointInPath(pointX, pointY)) continue;
+        const lat = midpoint - (pointY - h / 2) / scale;
+        const lon = (west + east) / 2 + (pointX - w / 2) / (scale * lonScale);
+        const classification = map.legend?.[map.categories[y][x]] || '地块内像元';
+        const value = layer === 'fvc' ? unit(matrix?.[y]?.[x], '%', 1) :
+          layer === 'delta' ? signed(matrix?.[y]?.[x], ' 个百分点') : classification;
+        return coordinate(lon, false, 5) + ' · ' + coordinate(lat, true, 5) + ' · ' + (value === missing ? '缺测' : value);
+      }
+    }
+    return '请选择地块轮廓内的像元。';
+  };
+}
+
+function sceneOptions(scenes, current) {
+  return '<option value="">请选择影像</option>' + scenes.map(scene => '<option value="' +
+    escapeHtml(sceneId(scene)) + '"' + (sceneId(scene) === current ? ' selected' : '') + '>' +
+    escapeHtml(time(sceneTime(scene)) + ' · ' + (scene.platform || sceneId(scene)) + (scene.tile ? ' / ' + scene.tile : '')) + '</option>').join('');
+}
+
+function defaultSelection(scenes, observations) {
+  const usable = observations.filter(row => Number.isFinite(row.ndvi) && (row.valid_fraction ?? 1) >= 0.5);
+  const valid = scenes.filter(scene => usable.some(row => sceneId(row) === sceneId(scene)));
+  const summer = valid.filter(scene => /-(06|07|08)-/.test(sceneTime(scene) || ''));
+  const recent = summer.at(-1);
+  const similar = recent && summer.filter(scene => {
+    const t = sceneTime(scene), latest = sceneTime(recent);
+    return t.slice(0, 4) !== latest.slice(0, 4) &&
+      Math.abs(Date.parse('2000' + t.slice(4, 10)) - Date.parse('2000' + latest.slice(4, 10))) <= 25 * 86400000;
+  });
+  const preferred = similar?.length ? [similar.at(-1), recent] : (valid.length ? valid : scenes).slice(-1);
+  return preferred.map(sceneId);
+}
+
+function calibrationText(calibration) {
+  if (!calibration) return '';
+  if (calibration.label) return calibration.label;
+  const mode = calibration.mode === 'calibrated' ? '用户填写的现场端点参数' : '暂用默认端点';
+  return mode + ' · 裸土 NDVI ' + number(calibration.ndvi_soil, 3) +
+    ' · 全覆盖 NDVI ' + number(calibration.ndvi_vegetation, 3) +
+    (calibration.version ? ' · 版本 ' + calibration.version : '') +
+    (calibration.source ? ' · 依据 ' + calibration.source : '');
+}
+
+export function greeningView(selectPlot) {
+  return '<div class="green-workbench"><div class="page-heading"><div><h1>绿化评估</h1>' +
+    '<p>逐景覆盖度、复绿范围与下一生长季展望</p></div><div class="heading-actions">' +
+    button('下载评价报告', 'report') + '</div></div><div class="green-layout">' +
+    '<div class="green-primary">' +
+    panel('空间对比', 'green-map-panel', notice('正在读取逐景影像…'), '<span id="green-spatial-meta" class="muted"></span>') +
+    '<div id="green-analysis"></div></div><aside class="green-controls">' +
+    panel('地块与对比影像', 'green-control-panel',
+      '<label class="green-field">评价地块' + selectPlot + '</label><div id="green-scene-controls"></div>' +
+      '<details id="green-calibration"><summary>覆盖度校准和阈值</summary><div id="green-calibration-controls"></div></details>' +
+      '<div class="green-actions">' + button('计算空间对比', 'compare', 'primary') +
+      '<button type="button" data-action="task" data-kind="inspection">发起核查</button></div><div id="green-control-status" role="status"></div>') +
+    panel('面积与覆盖度', 'green-metric-panel', notice('计算后显示地块统计。')) +
+    '</aside></div>' +
+    panel('观测时间轴', 'green-observation-panel', notice('正在读取原始采集记录…'),
+      '<div class="green-window-controls"><label class="green-inline-field" id="green-bin-control" hidden>北京时间日期 ' +
+      '<input type="date" id="green-bin-day"></label>' +
+      '<label class="green-inline-field">时间窗 <select id="green-hours" aria-label="北京时间时间窗">' +
+      '<option value="raw">逐景观测</option><option value="1">1 小时</option><option value="3">3 小时</option>' +
+      '<option value="6">6 小时</option></select></label></div>') +
+    panel('下一生长季展望', 'green-outlook-panel', notice('正在读取展望与回测…')) + '</div>';
+}
+
+function renderRecommendations(result) {
+  const m = result.metrics || {};
+  const supplied = result.recommendations || [];
+  if (Array.isArray(supplied) && supplied.length && supplied.every(item => typeof item === 'string')) return supplied;
+  const items = [];
+  if (m.redegraded_ha > 0) items.push('优先到再次退化区核查扰动和养护记录，确认缺株后评估补植。');
+  if (m.persistent_exposure_ha > 0) items.push('对持续低覆盖区核对工程排除范围、种植时间与施工计划。');
+  if (m.loss_ha > 0) items.push('在相近物候条件下补采覆盖损失区，现场核查时对照基期和本期影像。');
+  if (m.gain_ha > 0) items.push('在下一可比生长季复查新增复绿区，记录能持续保持的位置。');
+  if (m.missing_ha > 0) items.push('为缺测区补选低云影像，复评时沿用同一工程边界。');
+  if (m.common_valid_ha > 0 && !items.length) items.push('沿用相近物候窗口继续跟踪现场状态。');
+  return items;
+}
+
+function listNotes(items) {
+  return items.length ? '<ul class="green-notes">' + items.map(text => '<li>' + escapeHtml(text) + '</li>').join('') + '</ul>' : '';
+}
+
+function zoneTable(result) {
+  const patches = result.patches?.features;
+  if (!patches?.length) return '';
+  const dates = result.observations.map(scene => sceneTime(scene).slice(0, 10)).join(' / ');
+  return table(['分区', '面积（ha）', '经度 / 纬度（WGS84）', '对比场景日期'], patches.map(feature => {
+    const patch = feature.properties;
+    const position = feature.geometry?.coordinates?.[0]?.[0];
+    const coord = Array.isArray(position) ? position.map((x, i) => coordinate(x, i > 0, 5)).join(' / ') : missing;
+    return [escapeHtml(result.map.legend?.[patch.category] || patch.category), number(patch.area_ha),
+      escapeHtml(coord), escapeHtml(dates)];
+  }));
+}
+
+function sceneMetrics(observations) {
+  return table(['北京时间', '有效面积（ha）', '平均 FVC', '绿色覆盖折算（ha）', '达标面积（ha）', '达标面积占比'],
+    observations.map(scene => {
+      const metrics = scene.metrics || {};
+      return [escapeHtml(time(sceneTime(scene))), number(metrics.valid_ha), unit(metrics.mean_fvc_pct, '%'),
+        number(metrics.green_equivalent_ha), number(metrics.target_area_ha), unit(metrics.target_pct, '%')];
+    }));
+}
+
+function provenanceTable(observations) {
+  return table(['场景', '卫星与分辨率', '采集时间（北京）', 'UTC 与质量', '反射率波段 / 分辨率'], observations.map(scene => {
+    const meta = scene.provenance || scene;
+    return [escapeHtml(sceneId(scene)), escapeHtml([meta.platform || scene.platform,
+      meta.resolution_m ? meta.resolution_m + ' m' : '', meta.source].filter(Boolean).join(' · ') || missing),
+    escapeHtml(time(sceneTime(scene))), escapeHtml([
+      utc(scene.datetime || scene.acquired_at), scene.quality?.valid_fraction != null ?
+        '有效像元 ' + fraction(scene.quality.valid_fraction) : '', scene.quality?.mask_type
+    ].filter(Boolean).join(' · ')), escapeHtml(Object.entries(meta.bands || {}).map(([band, spec]) =>
+      band + ' / ' + unit(spec.native_m, 'm', 0)).join(' · '))];
+  }));
+}
+
+function renderMaps(root, result, plot, layer) {
+  const maps = q(root, '#green-map-panel');
+  const map = result.map;
+  const observations = result.observations;
+  const images = layer === 'fvc' ? observations.map((scene, i) => (observations.length > 1 ? labels[i] + ' · ' : '') +
+    time(sceneTime(scene))) : [layer === 'delta' ? '末期 − 基期 · 覆盖度变化（pp）' : '像元变化分区'];
+  maps.innerHTML = '<div class="green-map-tabs" aria-label="地图图层">' +
+    mapLayers.filter(([name]) => observations.length > 1 || name === 'fvc')
+      .map(([name, label]) => '<button type="button" aria-pressed="' + String(name === layer) +
+        '" data-layer="' + name + '">' + label + '</button>').join('') +
+    '</div>' + '<div class="green-maps" style="--maps:' + images.length + '">' +
+    images.map(name => '<figure><figcaption>' + escapeHtml(name) +
+      '</figcaption><canvas width="700" height="415" role="img" aria-label="' + escapeHtml(name + ' · ' + plot.name) +
+      '"></canvas></figure>').join('') + '</div>' +
+    mapLegend(map, layer) + '<p class="green-map-readout" role="status">WGS84 · 点击地块内像元查看经纬度和值</p>';
+  q(root, '#green-spatial-meta').textContent = '边界版本 ' + result.boundary_version + ' · ' + observations.length + ' 景';
+  maps.querySelectorAll('canvas').forEach((canvas, i) => {
+    const inspect = drawMap(canvas, map, plot.geometry, layer, i);
+    canvas.addEventListener('click', event => q(maps, '.green-map-readout').textContent = inspect(event));
+  });
+}
+
+function rowsMarkup(observations, prefix = []) {
+  return observations.map(row => [...prefix, escapeHtml(time(row.beijing_time ?? row.datetime_local)),
+    escapeHtml(utc(row.acquired_at ?? row.datetime)), escapeHtml(row.platform || missing),
+    '<span class="green-scene-id">' + escapeHtml(sceneId(row)) + '</span>', number(row.ndvi, 3),
+    number(row.savi, 3), number(row.evi2, 3), number(row.ndre, 3), number(row.bsi, 3),
+    row.fvc_pct != null ? unit(row.fvc_pct, '%', 1) : fraction(row.fvc),
+    fraction(row.valid_fraction)]);
+}
+
+function periodMarkup(data, headings) {
+  const {monthly = [], growing_seasons = []} = data.summaries || {};
+  if (!monthly.length && !growing_seasons.length) return '';
+  const byScene = new Map((data.observations || []).map(row => [sceneId(row), row]));
+  const seasonTable = table(['年度', '产品序列', '有效月份（5–9 月）', '范围', '等月权重 NDVI'],
+    [...growing_seasons].reverse().map(row => [row.year, escapeHtml(row.product_family),
+      escapeHtml(row.months_present.join('、') || missing), row.partial ? '部分月份' : '完整 5 个月', number(row.mean_ndvi, 3)]));
+  const monthList = [...monthly].reverse().map(row => '<details class="green-month"><summary>' +
+    escapeHtml(row.month + ' · ' + row.product_family + ' · ' + row.total_scenes + ' 景 / ' + row.observed_days +
+      ' 个有效观测日 · 平均 NDVI ' + number(row.mean_ndvi, 3)) + '</summary>' +
+    table(headings, rowsMarkup(row.scene_ids.map(id => byScene.get(id)).filter(Boolean))) + '</details>').join('');
+  return '<details><summary>查看生长季与月度汇总</summary>' +
+    notice('月度值先按北京时间自然日取有效 NDVI 中位数，再按日平均。生长季对有效月份等权平均。') +
+    seasonTable + '<div class="green-summary-months">' + monthList + '</div></details>';
+}
+
+function timestamps(root, data, prefs, asOf) {
+  const rows = data.observations || [];
+  const headings = ['北京时间', 'UTC', '平台', '场景', 'NDVI', 'SAVI', 'EVI2', 'NDRE', 'BSI', 'FVC 估计', '有效比例'];
+  const output = q(root, '#green-observation-panel');
+  let content = notice(rows.length + ' 条逐景观测' + (data.missing_time_count ?
+    ' · ' + data.missing_time_count + ' 条记录暂无完整采集时刻' : '') +
+    '。指数保留逐景原值，破折号表示指标缺测。');
+  if (prefs.hours === 'raw') {
+    output.innerHTML = content + table(headings, rowsMarkup([...rows].reverse()), '当前日期范围暂无逐景观测') +
+      periodMarkup(data, headings);
+    return;
+  }
+  const day = prefs.day || asOf;
+  const bins = (data.bins || []).filter(bin => String(bin.start).startsWith(day));
+  const byScene = new Map(rows.map(row => [sceneId(row), row]));
+  const hourly = bins.flatMap(bin => {
+    const window = escapeHtml(time(bin.start).slice(11, 16) + '–' +
+      (String(bin.end).startsWith(day) ? time(bin.end).slice(11, 16) : '24:00') + ' · ' + bin.count + ' 景');
+    return bin.count ? rowsMarkup(bin.observations.map(id => byScene.get(typeof id === 'object' ? sceneId(id) : id))
+      .filter(Boolean), [window]) : [[window, ...Array(headings.length).fill(missing)]];
+  });
+  const withoutTime = rows.filter(row => !row.acquired_at && !row.datetime);
+  output.innerHTML = content + table(['北京时间窗', ...headings], hourly, '该日无过境观测') +
+    (withoutTime.length ? '<details><summary>无完整过境时刻的记录</summary>' + table(headings, rowsMarkup(withoutTime)) +
+      '</details>' : '');
+}
+
+function outlookMarkup(data) {
+  const states = {exploratory: '探索性估计', insufficient: '可比年度不足', pending_origin: '尚未到起报日'};
+  const intervals = value => Array.isArray(value) && value.length === 2 ?
+    escapeHtml(value.join(' 至 ')) : missing;
+  const forecast = (data.forecast || []).map(row => ['提前 ' + row.months + ' 个月',
+    escapeHtml(row.origin), escapeHtml(row.target_date), escapeHtml(states[row.status] || row.status),
+    number(row.estimate, 3), row.lower == null ? missing : number(row.lower, 3) + ' 至 ' + number(row.upper, 3),
+    escapeHtml(row.training_years?.join('、') || missing)]);
+  const backtests = (data.backtests || []).map(row => ['提前 ' + row.months + ' 个月', row.n,
+    number(row.mae, 3), number(row.baseline_mae, 3), number(row.last_year_mae, 3) +
+      (row.last_year_n ? '（' + row.last_year_n + ' 年）' : ''), fraction(row.coverage), number(row.width, 3),
+    escapeHtml(row.years?.join('、') || missing)]);
+  const phenology = [...(data.phenology || [])].reverse().map(row => [row.year, number(row.peak, 3),
+    escapeHtml(row.peak_date || missing), intervals(row.sos), intervals(row.eos), intervals(row.season_length_range_days)]);
+  const peer = data.peer_comparison;
+  const comparison = peer ? '<h3>同类地块参照</h3>' + notice(peer.reason) + (peer.status === 'matched' ?
+    notice('过境 ' + peer.scene_id + ' · 参照中位 NDVI ' + number(peer.reference_ndvi, 3) +
+      ' · 当前地块偏差 ' + signed(peer.delta_ndvi, '')) + table(['参照地块', '同一过境 NDVI'],
+        peer.peers.map(plot => [escapeHtml(plot.plot_id + ' · ' + plot.name), number(plot.ndvi, 3)])) : '') : '';
+  return notice([data.series_family, data.target, data.method].filter(Boolean).join('。')) +
+    table(['提前量', '起报日期', '目标日期', '状态', '峰值 NDVI', '历史范围', '依据年份'], forecast) +
+    '<h3>逐年回测</h3>' + table(['提前量', '独立年度', '平均绝对误差', '历史中位数误差',
+      '去年同期误差', '范围覆盖率', '平均范围宽度', '回测年度'], backtests) +
+    '<details><summary>查看历年实测物候</summary>' + notice(data.phenology_rule || '') +
+    table(['年度', '峰值 NDVI', '峰值观测日', '返青区间', '衰退区间', '生长季长度（天）'], phenology) +
+    '</details>' + comparison + listNotes(data.recommendations || []);
+}
+
+function saveReport(plot, asOf, result, outlook, data) {
+  const map = result.map;
+  const observations = result.observations;
+  const images = observations.map((scene, i) => ['fvc', i, time(sceneTime(scene)) + ' · FVC 覆盖度']);
+  if (observations.length > 1) images.push(['categories', 0, '像元变化分区'], ['delta', 0, '末期相对基期覆盖度变化']);
+  const figures = images.map(([layer, index, title]) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 472;
+    drawMap(canvas, map, plot.geometry, layer, index);
+    return '<figure><figcaption>' + escapeHtml(title) + '</figcaption><img alt="' + escapeHtml(title) +
+      '" src="' + canvas.toDataURL('image/png') + '">' + mapLegend(map, layer) + '</figure>';
+  }).join('');
+  const page = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>矿绿先锋地块绿化评估报告</title>' +
+    '<style>body{font:14px/1.6 system-ui,sans-serif;color:#152c3e;margin:32px auto;padding:0 20px;max-width:1020px}' +
+    'h1,h2{line-height:1.2}h2{margin-top:30px}img{max-width:100%;display:block}figure{margin:0;break-inside:avoid;border:1px solid #b7c4cf;padding:10px}' +
+    'figcaption{font-weight:650;margin-bottom:6px}.maps,.green-metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}' +
+    '.green-legend{display:flex;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:11px}.green-legend i{display:inline-block;width:10px;height:10px;' +
+    'margin-right:3px;background:var(--swatch);print-color-adjust:exact}.green-metrics>div{border-bottom:1px solid #d7dfe5;padding:4px}' +
+    'dd{margin:1px 0}table{width:100%;border-collapse:collapse;font-size:11px}td,th{border:1px solid #d7dfe5;padding:5px;text-align:left;' +
+    'word-break:break-word}thead{display:table-header-group}tr{break-inside:avoid}@media print{body{margin:0;padding:0}button{display:none}}' +
+    '@media(max-width:650px){.maps{grid-template-columns:1fr}}</style><body>' +
+    '<button onclick="window.print()">打印报告</button><h1>矿绿先锋 · 地块绿化评估报告</h1><p>' +
+    escapeHtml(plot.id + ' · ' + plot.name + ' · 评价日 ' + asOf + ' · 边界版本 ' + result.boundary_version) + '</p>' +
+    '<p>' + escapeHtml([calibrationText(result.calibration), comparisonBasis(result)].filter(Boolean).join('。')) + '</p>' +
+    '<h2>覆盖度与复绿地图</h2><div class="maps">' + figures + '</div><h2>面积统计</h2>' +
+    metricList(result.metrics || {}, observations.length) + sceneMetrics(observations) +
+    '<h2>核查建议</h2>' + listNotes([...(result.quality?.warnings || []), ...renderRecommendations(result)]) +
+    zoneTable(result) + '<h2>影像与处理依据</h2><p>' + escapeHtml(result.processing_version || '') +
+    '</p>' + provenanceTable(observations) + (outlook ? '<h2>下一生长季展望与回测</h2>' + outlookMarkup(outlook) : '') +
+    (data?.missing_time_count ? '<p>历史记录中尚有 ' + data.missing_time_count + ' 条缺少完整采集时刻。</p>' : '') +
+    '</body></html>';
+  const url = URL.createObjectURL(new Blob([page], {type: 'text/html;charset=utf-8'}));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = '矿绿先锋_' + plot.id.replace(/[^\w\u4e00-\u9fff-]/g, '_') + '_绿化评估_' + asOf + '.html';
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export function mountGreening(root, {api, plot, asOf, instance, toast}) {
+  const view = q(root, '.green-workbench');
+  const key = instance + ':' + plot.id;
+  const prefs = choices.get(key) || {count: null, selected: [], hours: 'raw', calibration: {}, threshold: '', layer: null};
+  choices.set(key, prefs);
+  const control = q(view, '#green-control-status');
+  const report = q(view, '[data-green=report]');
+  const compare = q(view, '[data-green=compare]');
+  const observationPanel = q(view, '#green-observation-panel');
+  let data, outlook, result, scenes = [];
+  let request = 0, comparison = 0, initialized = false;
+  report.disabled = compare.disabled = true;
+  q(view, '#green-hours').value = prefs.hours;
+  const windowControl = q(view, '#green-bin-control');
+  const windowDate = q(view, '#green-bin-day');
+  windowDate.max = asOf;
+  windowControl.hidden = prefs.hours === 'raw';
+  const useCalibration = q(view, '#green-calibration');
+  const calibrate = q(view, '#green-calibration-controls');
+  const sceneControls = q(view, '#green-scene-controls');
+
+  function refreshControls() {
+    sceneControls.innerHTML = '<label class="green-field">对比方式<select id="green-mode">' +
+      [['1', '单景覆盖度'], ['2', '两景前后对比'], ['3', '三景保持与退化']].map(([value, label]) =>
+        '<option value="' + value + '"' + (Number(value) === prefs.count ? ' selected' : '') + '>' + label + '</option>').join('') +
+      '</select></label>' + Array.from({length: prefs.count}, (_, i) =>
+        '<label class="green-field">' + (prefs.count === 1 ? '影像' : labels[i]) +
+        '<select data-scene-index="' + i + '">' + sceneOptions(scenes, prefs.selected[i]) + '</select></label>'
+      ).join('') + '<p class="green-note">优先选择相近生长季、共同有效面积充足的影像。</p>';
+    compare.disabled = !scenes.length;
+  }
+
+  function renderCalibration(calibration) {
+    const parameters = prefs.calibration;
+    const suggested = calibration ? calibrationText(calibration) : '使用系统默认端点。';
+    calibrate.innerHTML = notice(suggested) +
+      '<div class="green-numbers"><label class="green-field">裸土 NDVI<input id="green-soil" type="number" min="-1" max="1" step="0.001" value="' +
+      escapeHtml(parameters.soil_ndvi ?? '') + '"></label><label class="green-field">全覆盖 NDVI<input id="green-vegetation" type="number" ' +
+      'min="-1" max="1" step="0.001" value="' + escapeHtml(parameters.vegetation_ndvi ?? '') + '"></label></div>' +
+      '<label class="green-field">样方资料<input id="green-evidence" maxlength="300" value="' +
+      escapeHtml(parameters.source ?? '') + '" placeholder="样方编号、日期或判读资料"></label>' +
+      '<label class="green-field">校准版本<input id="green-calibration-version" maxlength="80" value="' +
+      escapeHtml(parameters.version ?? '') + '" placeholder="样本参数版本"></label>' +
+      '<label class="green-field">本次复绿判据（%）<input id="green-threshold" min="0.1" max="100" step="0.1" type="number" value="' +
+      escapeHtml(prefs.threshold) + '" placeholder="' + (plot.target_fvc != null ? fraction(plot.target_fvc) : '采用计算默认值') +
+      '"></label><p class="green-note">端点需来自有坐标和日期的样方或同期判读。留空使用默认参数。每次报告记录采用的参数。</p>' +
+      '<button type="button" class="small" data-action="survey">登记现场样方观测</button>';
+  }
+
+  async function readObservations(initial = false) {
+    const token = ++request;
+    const hours = prefs.hours === 'raw' ? '6' : prefs.hours;
+    const params = {plot_id: plot.id, as_of: asOf, hours};
+    if (prefs.day > asOf) prefs.day = asOf;
+    windowDate.value = prefs.day || asOf;
+    if (params.hours === prefs.hours && prefs.day) params.day = prefs.day;
+    if (!initial) observationPanel.innerHTML = notice('正在读取所选时间窗…');
+    try {
+      const value = await api(query('/api/v2/observations', params));
+      if (!view.isConnected || token !== request) return;
+      data = value;
+      if (!prefs.day) prefs.day = (value.observations || []).map(row => row.beijing_time || row.datetime_local)
+        .filter(Boolean).at(-1)?.slice(0, 10) || asOf;
+      windowDate.value = prefs.day;
+      if (!initialized) initializeScenes(value);
+      if (prefs.hours !== 'raw' && params.day !== prefs.day) {
+        await readObservations();
+        return;
+      }
+      timestamps(view, data, prefs, asOf);
+    } catch (error) {
+      if (!view.isConnected || token !== request) return;
+      observationPanel.innerHTML = notice(error.message, true);
+      if (!initialized) {
+        q(view, '#green-map-panel').innerHTML = notice(error.message, true);
+        control.textContent = '可通过顶栏刷新重试。';
+      }
+    }
+  }
+
+  function initializeScenes(value) {
+    initialized = true;
+    scenes = [...(value.scenes || [])].sort(earlier);
+    const available = new Set(scenes.map(sceneId));
+    prefs.selected = prefs.selected.map(id => available.has(id) ? id : '');
+    const suggested = defaultSelection(scenes, value.observations || []);
+    if (!prefs.count || !prefs.selected.some(Boolean)) {
+      prefs.selected = suggested;
+      prefs.count = suggested.length || 1;
+    }
+    refreshControls();
+    renderCalibration(value.calibration);
+    if (prefs.selected.length >= prefs.count && prefs.selected.slice(0, prefs.count).every(Boolean)) runComparison();
+    else if (!scenes.length) q(view, '#green-map-panel').innerHTML = notice('暂无可用于空间对比的影像。可到数据来源按工程边界检索和导入。') +
+      '<button type="button" data-page="data">前往数据来源 ↗</button>';
+    else q(view, '#green-map-panel').innerHTML = notice('选齐对比场景后计算。');
+  }
+
+  async function runComparison() {
+    const scene_ids = prefs.selected.slice(0, prefs.count);
+    const selections = scene_ids.map(id => scenes.find(scene => sceneId(scene) === id));
+    const soil = q(calibrate, '#green-soil');
+    const vegetation = q(calibrate, '#green-vegetation');
+    const evidence = q(calibrate, '#green-evidence');
+    const version = q(calibrate, '#green-calibration-version');
+    const threshold = q(calibrate, '#green-threshold');
+    if (!soil) return;
+    if (selections.length !== prefs.count || selections.some(scene => !scene) || new Set(scene_ids).size !== scene_ids.length) {
+      control.innerHTML = notice('请为每个时期选择不同的影像。', true);
+      return;
+    }
+    if (selections.some((scene, index) => index > 0 && earlier(selections[index - 1], scene) >= 0)) {
+      control.innerHTML = notice('请按采集时间从早到晚选择基期、本期和复查期。', true);
+      return;
+    }
+    if ([soil, vegetation, threshold].some(input => !input.validity.valid)) {
+      useCalibration.open = true;
+      [soil, vegetation, threshold].every(input => input.reportValidity());
+      return;
+    }
+    const calibrated = [soil, vegetation, evidence, version].some(input => input.value.trim());
+    if (calibrated && (!soil.value || !vegetation.value || !evidence.value.trim() || !version.value.trim() || +soil.value >= +vegetation.value)) {
+      useCalibration.open = true;
+      control.innerHTML = notice('请填写两个 NDVI 端点、样方依据和版本，并确保裸土端点小于全覆盖端点。', true);
+      return;
+    }
+    prefs.calibration = calibrated ? {soil_ndvi: +soil.value, vegetation_ndvi: +vegetation.value,
+      source: evidence.value.trim(), version: version.value.trim()} : {};
+    prefs.threshold = threshold.value;
+    const body = {plot_id: plot.id, scene_ids};
+    if (calibrated) body.calibration = prefs.calibration;
+    if (prefs.threshold !== '') body.threshold = +prefs.threshold / 100;
+    const revision = ++comparison;
+    report.disabled = compare.disabled = true;
+    control.textContent = '正在计算逐像元覆盖度和共同有效范围…';
+    try {
+      const value = await api('/api/v2/compare', body);
+      if (!view.isConnected || revision !== comparison) return;
+      result = value;
+      const two = value.observations.length > 1;
+      prefs.layer = two && prefs.layer ? prefs.layer : 'fvc';
+      renderMaps(view, value, plot, prefs.layer);
+      const metrics = value.metrics || {};
+      q(view, '#green-metric-panel').innerHTML = metricList(metrics, value.observations.length) +
+        notice(comparisonBasis(value)) + (plot.target_fvc == null ? notice('档案中未登记工程覆盖目标。') :
+          notice('档案覆盖目标 ' + fraction(plot.target_fvc) + '。')) +
+        notice(calibrationText(value.calibration)) + listNotes(value.quality?.warnings || []);
+      const patches = zoneTable(value);
+      const recommendations = renderRecommendations(value);
+      q(view, '#green-analysis').innerHTML = panel('逐景覆盖度统计', 'green-per-scene', sceneMetrics(value.observations)) +
+        panel('分区核查建议', 'green-recommendations', (listNotes(recommendations) || notice('当前结果无可生成的分区建议。')) +
+          (patches ? '<details><summary>斑块面积与位置</summary>' + patches + '</details>' : '')) +
+        '<details class="panel green-provenance"><summary>逐景影像与处理依据</summary>' +
+        notice(value.processing_version || '现场校准参数与逐景采集时刻随报告导出。') +
+        provenanceTable(value.observations) + '</details>';
+      control.textContent = '已计算 ' + value.observations.length + ' 景。';
+      report.disabled = false;
+    } catch (error) {
+      if (!view.isConnected || revision !== comparison) return;
+      control.innerHTML = notice(error.message, true);
+      if (!result) q(view, '#green-map-panel').innerHTML = notice('本次未能生成地图。可调整场景后重试。');
+    } finally {
+      if (revision === comparison) compare.disabled = false;
+    }
+  }
+
+  view.addEventListener('click', event => {
+    const target = event.target.closest('button');
+    if (!target) return;
+    if (target.dataset.green === 'compare') runComparison();
+    if (target.dataset.green === 'report' && result) {
+      try {
+        saveReport(plot, asOf, result, outlook, data);
+        toast('已下载可打印评价报告');
+      } catch (error) {
+        toast(error.message);
+      }
+    }
+    if (target.dataset.layer && result) {
+      prefs.layer = target.dataset.layer;
+      renderMaps(view, result, plot, prefs.layer);
+      q(view, '[data-layer=' + prefs.layer + ']').focus();
+    }
+  });
+
+  view.addEventListener('change', event => {
+    const target = event.target;
+    if (target.id === 'green-mode') {
+      prefs.count = +target.value;
+      refreshControls();
+      q(view, '#green-mode').focus();
+    }
+    if (target.dataset.sceneIndex != null) prefs.selected[+target.dataset.sceneIndex] = target.value;
+    if (result && (target.id === 'green-mode' || target.dataset.sceneIndex != null || calibrate.contains(target))) {
+      report.disabled = true;
+      control.textContent = '参数已修改。重新计算后可下载本次报告。';
+    }
+    if (target.id === 'green-hours') {
+      prefs.hours = target.value;
+      windowControl.hidden = prefs.hours === 'raw';
+      readObservations();
+    }
+    if (target.id === 'green-bin-day' && target.value && target.reportValidity()) {
+      prefs.day = target.value;
+      readObservations();
+    }
+  });
+
+  api(query('/api/v2/outlook', {plot_id: plot.id, as_of: asOf})).then(value => {
+    if (!view.isConnected) return;
+    outlook = value;
+    q(view, '#green-outlook-panel').innerHTML = outlookMarkup(value);
+  }).catch(error => {
+    if (view.isConnected) q(view, '#green-outlook-panel').innerHTML = notice(error.message, true);
+  });
+  readObservations(true);
+}
+
+export function discoveryView(selectPlot, asOf) {
+  const yearStart = asOf.slice(0, 4) + '-01-01';
+  return '<div class="green-discovery">' + panel('检索并导入卫星影像', 'green-discovery-panel',
+    '<form id="green-discover-form" class="green-discover-form"><label class="green-field">目标地块' + selectPlot +
+    '</label><label class="green-field">产品目录<select name="source"><option value="sentinel-2">Copernicus · Sentinel-2 L2A</option>' +
+    '<option value="hls">NASA Earthdata · HLS L30 / S30</option></select></label>' +
+    '<label class="green-field">开始日期<input name="start" type="date" value="' + escapeHtml(yearStart) + '" required></label>' +
+    '<label class="green-field">结束日期<input name="end" type="date" value="' + escapeHtml(asOf) + '" required></label>' +
+    '<button type="submit" class="primary">检索影像</button></form><p class="green-note">按地块边界和采集时间检索。导入后，可在绿化评估中选择该影像。' +
+    '如果采集时间晚于当前评价日，请先更新顶栏日期。HLS 优先尝试公开镜像，NASA 原站下载需要 Earthdata。</p>' +
+    '<div id="green-discovery-status" role="status"></div>' +
+    '<div id="green-import-status" role="status"></div><div id="green-discovery-results"></div>',
+    '<button type="button" class="small" data-page="greening">绿化评估 ↗</button>') + '</div>';
+}
+
+export function mountDiscovery(root, {api, plot, instance}) {
+  const view = q(root, '.green-discovery');
+  const key = instance + ':' + plot.id;
+  const prefs = dataChoices.get(key) || {items: [], jobs: new Map()};
+  dataChoices.set(key, prefs);
+  const form = q(view, '#green-discover-form');
+  const status = q(view, '#green-discovery-status');
+  const jobs = q(view, '#green-import-status');
+  const results = q(view, '#green-discovery-results');
+  let searching = false;
+  const intervals = new Map();
+  const states = {running: '导入中', queued: '等待导入', succeeded: '已导入', failed: '导入失败', interrupted: '已中断'};
+  for (const name of ['source', 'start', 'end']) if (prefs[name]) form.elements[name].value = prefs[name];
+
+  function drawJobs() {
+    jobs.innerHTML = [...prefs.jobs.values()].map(job => '<div class="green-job"><strong>' +
+      escapeHtml(states[job.status] || job.status) + '</strong> · ' + escapeHtml(job.scene) +
+      (job.log ? '<details><summary>查看导入记录</summary><pre>' + escapeHtml(job.log) + '</pre></details>' : '') + '</div>').join('');
+  }
+
+  function drawResults() {
+    results.innerHTML = table(['场景', '平台 / 产品', '采集时刻（UTC）', '导入'],
+      prefs.items.map(item => {
+        const job = prefs.jobs.get(item.id);
+        const active = job && ['running', 'queued', 'succeeded'].includes(job.status);
+        return ['<span class="green-scene-id">' + escapeHtml(sceneId(item)) + '</span>',
+          escapeHtml([item.platform, item.collection].filter(Boolean).join(' / ') || missing),
+          escapeHtml(utc(item.acquired_at || item.datetime)),
+          '<button type="button" class="small" data-import-id="' + escapeHtml(item.id) + '"' +
+            (active ? ' disabled' : '') + '>' + (active ? escapeHtml(states[job.status]) : '导入地块') + '</button>'];
+      }), '该时间段未检索到覆盖地块的场景');
+  }
+
+  async function track(job, itemId) {
+    if (!view.isConnected || !job.id) return;
+    try {
+      const update = await api(query('/api/v2/job', {id: job.id}));
+      if (!view.isConnected) return;
+      Object.assign(job, update);
+      if (['running', 'queued'].includes(job.status)) intervals.set(itemId, setTimeout(() => track(job, itemId), 2300));
+      drawJobs();
+      drawResults();
+    } catch (error) {
+      if (!view.isConnected) return;
+      Object.assign(job, {log: error.message});
+      drawJobs();
+      intervals.set(itemId, setTimeout(() => track(job, itemId), 5000));
+    }
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (searching) return;
+    const source = form.elements.source.value;
+    const start = form.elements.start.value;
+    const end = form.elements.end.value;
+    if (start > end) {
+      status.innerHTML = notice('开始日期需早于或等于结束日期。', true);
+      return;
+    }
+    searching = true;
+    const button = form.querySelector('button[type=submit]');
+    button.disabled = true;
+    results.innerHTML = '';
+    status.textContent = '正在查询产品目录…';
+    try {
+      const data = await api('/api/v2/discover', {source, plot_id: plot.id, start, end, limit: 25});
+      if (!view.isConnected) return;
+      Object.assign(prefs, {source, start, end, items: data.items || []});
+      status.textContent = '找到 ' + prefs.items.length + ' 景影像。';
+      drawResults();
+    } catch (error) {
+      if (view.isConnected) status.innerHTML = notice(error.message, true);
+    } finally {
+      searching = false;
+      button.disabled = false;
+    }
+  });
+
+  results.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-import-id]');
+    if (!button) return;
+    const item = prefs.items.find(candidate => candidate.id === button.dataset.importId);
+    if (!item) return;
+    button.disabled = true;
+    const job = {status: 'queued', scene: sceneId(item)};
+    prefs.jobs.set(item.id, job);
+    drawJobs();
+    try {
+      const data = await api('/api/v2/import', {plot_id: plot.id, source: item.source, id: item.id});
+      Object.assign(job, data);
+      if (view.isConnected) track(job, item.id);
+    } catch (error) {
+      Object.assign(job, {status: 'failed', log: error.message});
+    } finally {
+      if (view.isConnected) {
+        drawJobs();
+        drawResults();
+      }
+    }
+  });
+
+  if (prefs.items.length) drawResults();
+  drawJobs();
+  for (const [itemId, job] of prefs.jobs) if (['running', 'queued'].includes(job.status) && !intervals.has(itemId)) track(job, itemId);
+}
+
+
+function comparisonBasis(result) {
+  const {thresholds = {}} = result;
+  const threshold = thresholds.transition_fvc;
+  const minDelta = thresholds.min_delta_pp ?? thresholds.min_change_pp;
+  const resolution = result.observations[0]?.provenance?.resolution_m;
+  return [threshold == null ? '' : '复绿判据 ' + fraction(threshold),
+    minDelta == null ? '' : '变化确认门槛 ' + unit(minDelta, ' 个百分点', 1),
+    resolution == null ? '' : '分析网格 ' + unit(resolution, ' m', 0),
+    thresholds.min_patch_ha == null ? '' : '最小斑块 ' + unit(thresholds.min_patch_ha, ' ha', 3)].filter(Boolean).join(' · ');
+}
+
