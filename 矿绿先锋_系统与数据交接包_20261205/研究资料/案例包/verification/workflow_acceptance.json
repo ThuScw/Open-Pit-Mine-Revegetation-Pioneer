@@ -1,0 +1,71 @@
+{
+  "feedback": [
+    {
+      "id": "47a314ea881d4c82adc4dd038bf12010",
+      "task_id": "MG-20250724-G1-a2e5516f67",
+      "created": "2026-11-26T16:33:37.099413+00:00",
+      "mode": "demo",
+      "observation": "流程测试：已核对G1预测窗口、原始影像编号与后续遥感复盘值，验证回传保存及版本关联。",
+      "evidence": "results/tasks.json / MG-20250724-G1-a2e5516f67",
+      "operator": "系统验收",
+      "source_hash": "bf89a383b6e1c683ec50e61aaa5abdcdb3681a7998d5d41182d085db5708590b"
+    }
+  ],
+  "task_state": [
+    {
+      "task_id": "MG-20250724-G1-a2e5516f67",
+      "status": "demo_recorded",
+      "updated": "2026-11-26T16:33:37.102176+00:00"
+    }
+  ],
+  "jobs": [
+    {
+      "id": "20261127_003400_9876d6",
+      "kind": "verify",
+      "status": "succeeded",
+      "created": "2026-11-26T16:34:00.501751+00:00",
+      "finished": "2026-11-26T16:34:04.148881+00:00",
+      "log": "state/job_20261127_003400_9876d6.log",
+      "result_dir": "runs/20261127_003400_9876d6",
+      "exit_code": 0
+    }
+  ],
+  "audit": [
+    {
+      "id": 1,
+      "created": "2026-11-26T15:23:36.820557+00:00",
+      "action": "server_start",
+      "detail": "{\"pid\": 21480}"
+    },
+    {
+      "id": 2,
+      "created": "2026-11-26T16:30:58.568782+00:00",
+      "action": "server_start",
+      "detail": "{\"pid\": 26668}"
+    },
+    {
+      "id": 3,
+      "created": "2026-11-26T16:33:24.095126+00:00",
+      "action": "task_plan",
+      "detail": "{\"task_id\": \"MG-20250724-G1-a2e5516f67\", \"status\": \"planned\"}"
+    },
+    {
+      "id": 4,
+      "created": "2026-11-26T16:33:37.102176+00:00",
+      "action": "task_feedback",
+      "detail": "{\"task_id\": \"MG-20250724-G1-a2e5516f67\", \"status\": \"demo_recorded\"}"
+    },
+    {
+      "id": 5,
+      "created": "2026-11-26T16:34:00.514729+00:00",
+      "action": "job_start",
+      "detail": "{\"job_id\": \"20261127_003400_9876d6\", \"kind\": \"verify\"}"
+    },
+    {
+      "id": 6,
+      "created": "2026-11-26T16:34:04.164241+00:00",
+      "action": "job_finish",
+      "detail": "{\"job_id\": \"20261127_003400_9876d6\", \"exit_code\": 0}"
+    }
+  ]
+}

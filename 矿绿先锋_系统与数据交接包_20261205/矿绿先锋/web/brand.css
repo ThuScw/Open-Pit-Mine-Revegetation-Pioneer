@@ -1,0 +1,11 @@
+/* Preserve both supplied artwork files; fit their native proportions. */
+.brand{padding:0 4px;gap:10px;font-size:20px;letter-spacing:1px}
+.brandmark{display:block;flex:0 0 52px;width:52px;height:34px;overflow:hidden}
+.brand>span{white-space:nowrap}
+.brand small{font-size:9px;letter-spacing:2.5px}
+.university-brand{display:flex;align-items:center;margin-left:4px;padding-left:20px;border-left:1px solid var(--line);flex:none}
+.university-brand img{display:block;width:124px;height:auto;opacity:.92}
+.university-brand:hover img{opacity:1}
+@media(max-width:1150px){.brand{gap:8px;padding:0 2px;font-size:18px}.brandmark{flex-basis:44px;width:44px;height:30px}.brand small{font-size:8px;letter-spacing:2px}.university-brand{padding-left:13px}.university-brand img{width:112px}}
+@media(max-width:850px){.brand{padding:0;justify-content:center}.brandmark{flex-basis:45px;width:45px;height:32px}.top-actions{margin-left:auto}.university-brand img{width:105px}}
+@media(max-width:560px){.top-actions{flex-wrap:wrap;row-gap:10px}.university-brand{order:-1;flex-basis:100%;justify-content:flex-end;border:0;margin:0;padding:0}.university-brand img{width:105px}.topbar{padding-top:12px;padding-bottom:12px}}

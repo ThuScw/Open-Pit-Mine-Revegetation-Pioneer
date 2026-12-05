@@ -1,0 +1,295 @@
+{
+  "scene_count": 82,
+  "scene_first": "2021-04-08",
+  "scene_last": "2025-10-24",
+  "cell_observations": 492,
+  "usable_ndvi": 199,
+  "usable_water": 142,
+  "event_origin": "2025-07-24",
+  "selected_task": {
+    "task_id": "MG-20250724-G1-546f771bd3",
+    "cell_id": "G1",
+    "name": "西北研究网格",
+    "origin": "2025-07-24",
+    "target_start": "2025-08-08",
+    "target_end": "2025-08-23",
+    "prediction_ndvi": 0.7031122446060181,
+    "q10": 0.6387729644775391,
+    "q90": 0.762292742729187,
+    "latest_ndvi": 0.7048925529805774,
+    "latest_date": "2025-07-11",
+    "latest_scene": "S2B_51TWG_20250711_1_L2A",
+    "predicted_change": -0.0017803083745593362,
+    "score": 0.1285401975003833,
+    "actual": 0.7435742542210659,
+    "truth_scenes": [
+      "S2C_51TWG_20250815_0_L2A"
+    ],
+    "center": [
+      123.86,
+      41.84625
+    ],
+    "status": "candidate_not_scheduled",
+    "evidence_kind": "public_satellite_hindcast",
+    "field_verification": "not_performed",
+    "question": "复拍地表覆盖与裸露区域，核对施工活动、季节变化和影像质量；不能仅凭NDVI认定治理效果。",
+    "water_context_ha": 0.0,
+    "priority_rank": 1,
+    "analysis_version": "546f771bd3"
+  },
+  "elapsed_seconds": 133.0037812999999,
+  "metrics": [
+    {
+      "year": "2024",
+      "horizon_days": 15,
+      "method": "chronos2",
+      "candidate_targets": 12,
+      "n": 8,
+      "missing_target_rate": 0.33333333333333337,
+      "origin_count": 4,
+      "mae": 0.038269743399816765,
+      "rmse": 0.05611554977666298,
+      "coverage80": 0.5,
+      "mean_width": 0.07512722071260214,
+      "origin_mean_mae": 0.038269743399816765,
+      "origin_bootstrap95": [
+        0.024028160551550617,
+        0.05251132624808291
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "held_out_descriptive",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    },
+    {
+      "year": "2024",
+      "horizon_days": 15,
+      "method": "harmonic",
+      "candidate_targets": 12,
+      "n": 8,
+      "missing_target_rate": 0.33333333333333337,
+      "origin_count": 4,
+      "mae": 0.0350525952003554,
+      "rmse": 0.04961058075484768,
+      "coverage80": 0.875,
+      "mean_width": 0.10876463562645333,
+      "origin_mean_mae": 0.0350525952003554,
+      "origin_bootstrap95": [
+        0.02614361665218434,
+        0.04396157374852645
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "calibration_in_sample",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    },
+    {
+      "year": "2024",
+      "horizon_days": 15,
+      "method": "recent",
+      "candidate_targets": 12,
+      "n": 8,
+      "missing_target_rate": 0.33333333333333337,
+      "origin_count": 4,
+      "mae": 0.04068132859989146,
+      "rmse": 0.06147892340393389,
+      "coverage80": 0.875,
+      "mean_width": 0.16768261022690945,
+      "origin_mean_mae": 0.04068132859989146,
+      "origin_bootstrap95": [
+        0.024778906111879946,
+        0.05658375108790298
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "calibration_in_sample",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    },
+    {
+      "year": "2024",
+      "horizon_days": 30,
+      "method": "chronos2",
+      "candidate_targets": 12,
+      "n": 6,
+      "missing_target_rate": 0.5,
+      "origin_count": 3,
+      "mae": 0.03949077613534901,
+      "rmse": 0.055580565595871365,
+      "coverage80": 0.6666666666666666,
+      "mean_width": 0.0984283871948719,
+      "origin_mean_mae": 0.03949077613534901,
+      "origin_bootstrap95": [
+        0.02300479280625876,
+        0.05597675946443925
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "held_out_descriptive",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    },
+    {
+      "year": "2024",
+      "horizon_days": 30,
+      "method": "harmonic",
+      "candidate_targets": 12,
+      "n": 6,
+      "missing_target_rate": 0.5,
+      "origin_count": 3,
+      "mae": 0.044818520874998886,
+      "rmse": 0.05558975237240028,
+      "coverage80": 0.8333333333333334,
+      "mean_width": 0.10438966922535242,
+      "origin_mean_mae": 0.044818520874998886,
+      "origin_bootstrap95": [
+        0.036874102254949304,
+        0.05276293949504848
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "calibration_in_sample",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    },
+    {
+      "year": "2024",
+      "horizon_days": 30,
+      "method": "recent",
+      "candidate_targets": 12,
+      "n": 6,
+      "missing_target_rate": 0.5,
+      "origin_count": 3,
+      "mae": 0.0656131313672646,
+      "rmse": 0.1005935313527383,
+      "coverage80": 0.8333333333333334,
+      "mean_width": 0.2707674228936559,
+      "origin_mean_mae": 0.06561313136726461,
+      "origin_bootstrap95": [
+        0.03685160168936246,
+        0.09437466104516674
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "calibration_in_sample",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    },
+    {
+      "year": "2025",
+      "horizon_days": 15,
+      "method": "chronos2",
+      "candidate_targets": 20,
+      "n": 14,
+      "missing_target_rate": 0.30000000000000004,
+      "origin_count": 8,
+      "mae": 0.042746776144808755,
+      "rmse": 0.05086612932985837,
+      "coverage80": 0.5714285714285714,
+      "mean_width": 0.07584195677191019,
+      "origin_mean_mae": 0.04045916338395318,
+      "origin_bootstrap95": [
+        0.027838426742670456,
+        0.055423507593429254
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "held_out_descriptive",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    },
+    {
+      "year": "2025",
+      "horizon_days": 15,
+      "method": "harmonic",
+      "candidate_targets": 20,
+      "n": 14,
+      "missing_target_rate": 0.30000000000000004,
+      "origin_count": 8,
+      "mae": 0.05209522454609457,
+      "rmse": 0.06637337502399615,
+      "coverage80": 0.5714285714285714,
+      "mean_width": 0.10876463562645333,
+      "origin_mean_mae": 0.04767495776422061,
+      "origin_bootstrap95": [
+        0.030263562698091315,
+        0.06270463875322829
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "held_out_descriptive",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    },
+    {
+      "year": "2025",
+      "horizon_days": 15,
+      "method": "recent",
+      "candidate_targets": 20,
+      "n": 14,
+      "missing_target_rate": 0.30000000000000004,
+      "origin_count": 8,
+      "mae": 0.07004548555054302,
+      "rmse": 0.08677081356974861,
+      "coverage80": 0.7142857142857143,
+      "mean_width": 0.16768261022690953,
+      "origin_mean_mae": 0.06687250647268816,
+      "origin_bootstrap95": [
+        0.051790539910057956,
+        0.0828435114541245
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "held_out_descriptive",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    },
+    {
+      "year": "2025",
+      "horizon_days": 30,
+      "method": "chronos2",
+      "candidate_targets": 20,
+      "n": 14,
+      "missing_target_rate": 0.30000000000000004,
+      "origin_count": 8,
+      "mae": 0.032062585538867136,
+      "rmse": 0.04730477164044568,
+      "coverage80": 0.7857142857142857,
+      "mean_width": 0.08551203938467163,
+      "origin_mean_mae": 0.029971091420260176,
+      "origin_bootstrap95": [
+        0.017381272986116247,
+        0.048908687711589564
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "held_out_descriptive",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    },
+    {
+      "year": "2025",
+      "horizon_days": 30,
+      "method": "harmonic",
+      "candidate_targets": 20,
+      "n": 14,
+      "missing_target_rate": 0.30000000000000004,
+      "origin_count": 8,
+      "mae": 0.044924221468375644,
+      "rmse": 0.06506483127239346,
+      "coverage80": 0.7142857142857143,
+      "mean_width": 0.10438966922535241,
+      "origin_mean_mae": 0.0420898828027751,
+      "origin_bootstrap95": [
+        0.022210444946998812,
+        0.06550073856933551
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "held_out_descriptive",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    },
+    {
+      "year": "2025",
+      "horizon_days": 30,
+      "method": "recent",
+      "candidate_targets": 20,
+      "n": 14,
+      "missing_target_rate": 0.30000000000000004,
+      "origin_count": 8,
+      "mae": 0.0957441350256265,
+      "rmse": 0.12231861013365786,
+      "coverage80": 0.7857142857142857,
+      "mean_width": 0.2707674228936559,
+      "origin_mean_mae": 0.0968325248667978,
+      "origin_bootstrap95": [
+        0.07033362373260073,
+        0.1141134398781756
+      ],
+      "bootstrap_block_length_origins": 2,
+      "interval_evaluation": "held_out_descriptive",
+      "independence": "circular two-origin block bootstrap; adjacent cells grouped; descriptive only"
+    }
+  ]
+}

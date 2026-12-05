@@ -1,0 +1,37 @@
+{
+  "status": "proposal_only_not_runtime_config",
+  "version": "0.1",
+  "case": "抚顺西露天矿",
+  "core_grid_m": 10,
+  "extended_grid_m": 20,
+  "temporal_bin_days": 15,
+  "qc_valid_fraction_candidates": [
+    0.7,
+    0.8,
+    0.9
+  ],
+  "qc_initial_candidate": 0.8,
+  "cloud_buffer_m_candidates": [
+    20,
+    40,
+    60
+  ],
+  "robust_deviation_threshold_candidates": [
+    1.5,
+    2,
+    2.5
+  ],
+  "persistence_valid_observations_candidates": [
+    1,
+    2
+  ],
+  "uav_match_days_initial": 3,
+  "non_alarm_audit_fraction_initial": 0.2,
+  "training_cutoff": null,
+  "split_manifest": null,
+  "label_version": null,
+  "model_revision": null,
+  "random_seed": 20261127,
+  "threshold_status": "select_on_validation_then_freeze",
+  "release_gate": "independent_field_validation_required"
+}

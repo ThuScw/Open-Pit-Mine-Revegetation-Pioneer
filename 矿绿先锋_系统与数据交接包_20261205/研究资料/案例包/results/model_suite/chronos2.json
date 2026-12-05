@@ -1,0 +1,66 @@
+{
+  "model": "chronos2",
+  "origin": "2025-07-24",
+  "native_period_days": 15,
+  "horizon_steps": 2,
+  "outputs": [
+    {
+      "cell_id": "G1",
+      "q10": [
+        0.6578958630561829,
+        0.6387729644775391
+      ],
+      "q50": [
+        0.717098593711853,
+        0.7031122446060181
+      ],
+      "q90": [
+        0.7703490257263184,
+        0.762292742729187
+      ]
+    },
+    {
+      "cell_id": "G2",
+      "q10": [
+        0.05166596919298172,
+        0.053818490356206894
+      ],
+      "q50": [
+        0.07011035829782486,
+        0.0781094878911972
+      ],
+      "q90": [
+        0.09079094231128693,
+        0.10770131647586823
+      ]
+    }
+  ],
+  "details": {
+    "model": {
+      "repo": "amazon/chronos-2",
+      "revision": "29ec3766d36d6f73f0696f85560a422f50e8498c",
+      "retrieved": "2026-11-26",
+      "chronos_forecasting_version": "2.3.2",
+      "actual_weight_sha256": "ddcda3c7508bf2528087723e98a20707cc04b7f370ae275a9fd88078ddba4f42"
+    },
+    "device": "cpu",
+    "torch_threads": 4,
+    "python": "3.12.14",
+    "torch": "2.15.0+cpu",
+    "load_seconds": 2.164943600000697,
+    "inference_seconds": 0.9887804000027245,
+    "forecast_tasks": 32,
+    "candidate_tasks": 120,
+    "rejected_stale_or_short": 88,
+    "input_gap_fill": "harmonic regression fitted only to observations before each origin",
+    "target": "h1: median usable scene NDVI in [origin,origin+15d); h2: [origin+15d,origin+30d)",
+    "calibration_year": 2024,
+    "test_year": 2025,
+    "selection_rule": "all eligible May to September releases; no selection by forecast error",
+    "analysis_sha256": "75032f34113d911079af6817b302a120c9a4291a404d96eccf7aa89ab7b811fa",
+    "protocol_sha256": "fcd74c72d2a01112efc51365780c4bec477c26abda78a6f479bb1cff1ed3825e",
+    "historical_availability": "retrospective only; Chronos-2 was publicly released after the July 2025 case"
+  },
+  "elapsed_seconds": 0,
+  "run_kind": "reuse_frozen_validated_run"
+}

@@ -1,0 +1,26 @@
+{
+  "model": {
+    "repo": "amazon/chronos-2",
+    "revision": "29ec3766d36d6f73f0696f85560a422f50e8498c",
+    "retrieved": "2026-11-26",
+    "chronos_forecasting_version": "2.3.2",
+    "actual_weight_sha256": "ddcda3c7508bf2528087723e98a20707cc04b7f370ae275a9fd88078ddba4f42"
+  },
+  "device": "cpu",
+  "torch_threads": 4,
+  "python": "3.12.14",
+  "torch": "2.15.0+cpu",
+  "load_seconds": 2.0026832000000923,
+  "inference_seconds": 1.3875399000000925,
+  "forecast_tasks": 32,
+  "candidate_tasks": 120,
+  "rejected_stale_or_short": 88,
+  "input_gap_fill": "harmonic regression fitted only to observations before each origin",
+  "target": "h1: median usable scene NDVI in [origin,origin+15d); h2: [origin+15d,origin+30d)",
+  "calibration_year": 2024,
+  "test_year": 2025,
+  "selection_rule": "all eligible May to September releases; no selection by forecast error",
+  "analysis_sha256": "9d14c666e8bab90cc2e6dcb893bf5803e7890f9f4ef9c2bdfa8523cde78441ac",
+  "protocol_sha256": "fcd74c72d2a01112efc51365780c4bec477c26abda78a6f479bb1cff1ed3825e",
+  "historical_availability": "retrospective only; Chronos-2 was publicly released after the July 2025 case"
+}

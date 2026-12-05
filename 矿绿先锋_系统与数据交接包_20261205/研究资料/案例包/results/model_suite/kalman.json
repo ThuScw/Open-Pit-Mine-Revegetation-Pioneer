@@ -1,0 +1,50 @@
+{
+  "model": "kalman",
+  "horizon_steps": 1,
+  "native_period_days": 7,
+  "origin": "2025-07-24",
+  "elapsed_seconds": 0.18001799999910872,
+  "outputs": [
+    {
+      "cell_id": "G1",
+      "q10": [
+        0.6509977711233705
+      ],
+      "q50": [
+        0.7612565686770112
+      ],
+      "q90": [
+        0.8715153662306518
+      ],
+      "quantile_crossings_before_rearrangement": 0,
+      "measurement_variance": 0.003731598061733555
+    },
+    {
+      "cell_id": "G2",
+      "q10": [
+        0.04337167918657884
+      ],
+      "q50": [
+        0.06668030152858816
+      ],
+      "q90": [
+        0.08998892387059748
+      ],
+      "quantile_crossings_before_rearrangement": 0,
+      "measurement_variance": 0.00016706307305628328
+    }
+  ],
+  "details": {
+    "implementation": "local linear trend Kalman filter with damped weekly slope",
+    "uses_missing_values": true,
+    "parameters": {
+      "slope_damping": 0.92,
+      "process_variance_ratios": [
+        0.1,
+        0.01
+      ]
+    }
+  },
+  "input_sha256": "e35d7a4f50fae2eaa80a62be96d39a175d4e887af040ffe351d24fd2100d330e",
+  "postprocess": "monotone sorting of 10/50/90 quantiles and clipping to NDVI [-1,1]"
+}

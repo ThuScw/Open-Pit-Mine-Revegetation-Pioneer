@@ -1,0 +1,69 @@
+{
+  "model": "sarima",
+  "horizon_steps": 2,
+  "native_period_days": 7,
+  "origin": "2025-07-24",
+  "elapsed_seconds": 37.35028669999156,
+  "outputs": [
+    {
+      "cell_id": "G1",
+      "q10": [
+        0.5675167785475839,
+        0.5645966906915942
+      ],
+      "q50": [
+        0.6712587660639994,
+        0.680987912986278
+      ],
+      "q90": [
+        0.7750007535804149,
+        0.7973791352809618
+      ],
+      "quantile_crossings_before_rearrangement": 0,
+      "converged": true,
+      "aic": -103.08050926290603,
+      "warnings": [
+        "Too few observations to estimate starting parameters for seasonal ARMA. All parameters except for variances will be set to zeros."
+      ]
+    },
+    {
+      "cell_id": "G2",
+      "q10": [
+        0.0172316099901774,
+        0.018654336987619036
+      ],
+      "q50": [
+        0.05172927450421983,
+        0.05460444161542763
+      ],
+      "q90": [
+        0.08622693901826226,
+        0.09055454624323622
+      ],
+      "quantile_crossings_before_rearrangement": 0,
+      "converged": true,
+      "aic": -183.80076931436054,
+      "warnings": [
+        "Too few observations to estimate starting parameters for seasonal ARMA. All parameters except for variances will be set to zeros."
+      ]
+    }
+  ],
+  "details": {
+    "implementation": "statsmodels SARIMAX",
+    "order": [
+      1,
+      0,
+      0
+    ],
+    "seasonal_order": [
+      1,
+      0,
+      0,
+      52
+    ],
+    "package_version": "0.15.0",
+    "uses_missing_values": true
+  },
+  "input_sha256": "6ede2a1ebd0faa53877eab25d9fc7a096297ebb0412969247324361884162985",
+  "postprocess": "monotone sorting of 10/50/90 quantiles and clipping to NDVI [-1,1]"
+}

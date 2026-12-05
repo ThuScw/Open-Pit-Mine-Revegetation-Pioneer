@@ -1,0 +1,104 @@
+{
+  "rows": 492,
+  "scenes": 82,
+  "valid": 199,
+  "date_range": [
+    "2021-04-08",
+    "2025-10-24"
+  ],
+  "by_cell": {
+    "G1": 61,
+    "G2": 55,
+    "G3": 17,
+    "G4": 24,
+    "G5": 15,
+    "G6": 27
+  },
+  "by_year": {
+    "2021": 11,
+    "2022": 15,
+    "2023": 16,
+    "2024": 19,
+    "2025": 21
+  },
+  "metrics_2025": [
+    {
+      "horizon_days": 15,
+      "method": "chronos2",
+      "mae": 0.042746776144808755,
+      "rmse": 0.05086612932985837,
+      "coverage80": 0.5714285714285714,
+      "n": 14,
+      "origin_count": 8
+    },
+    {
+      "horizon_days": 15,
+      "method": "harmonic",
+      "mae": 0.05209522454609457,
+      "rmse": 0.06637337502399615,
+      "coverage80": 0.5714285714285714,
+      "n": 14,
+      "origin_count": 8
+    },
+    {
+      "horizon_days": 15,
+      "method": "recent",
+      "mae": 0.07004548555054302,
+      "rmse": 0.08677081356974861,
+      "coverage80": 0.7142857142857143,
+      "n": 14,
+      "origin_count": 8
+    },
+    {
+      "horizon_days": 30,
+      "method": "chronos2",
+      "mae": 0.032062585538867136,
+      "rmse": 0.04730477164044568,
+      "coverage80": 0.7857142857142857,
+      "n": 14,
+      "origin_count": 8
+    },
+    {
+      "horizon_days": 30,
+      "method": "harmonic",
+      "mae": 0.044924221468375644,
+      "rmse": 0.06506483127239346,
+      "coverage80": 0.7142857142857143,
+      "n": 14,
+      "origin_count": 8
+    },
+    {
+      "horizon_days": 30,
+      "method": "recent",
+      "mae": 0.0957441350256265,
+      "rmse": 0.12231861013365786,
+      "coverage80": 0.7857142857142857,
+      "n": 14,
+      "origin_count": 8
+    }
+  ],
+  "prediction_columns": [
+    "cell_id",
+    "origin",
+    "target_start",
+    "target_end",
+    "horizon_days",
+    "method",
+    "prediction",
+    "q10",
+    "q90",
+    "actual",
+    "latest_age_days",
+    "truth_scenes",
+    "target_scene_count",
+    "history_observed_bins",
+    "history_total_bins",
+    "input_fill_fraction"
+  ],
+  "first_scene": {
+    "scene_id": "S2A_51TWG_20210408_0_L2A",
+    "date": "2021-04-08",
+    "valid_fraction": 0.8115213406650956,
+    "source": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/T/WG/2021/4/S2A_51TWG_20210408_0_L2A/B04.tif"
+  }
+}

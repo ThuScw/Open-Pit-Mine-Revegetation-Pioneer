@@ -1,0 +1,89 @@
+{
+  "forecast_id": "MG-S2-20250724",
+  "origin": "2025-07-24",
+  "horizon_days": 30,
+  "model": {
+    "repo": "amazon/chronos-2",
+    "revision": "29ec3766d36d6f73f0696f85560a422f50e8498c",
+    "retrieved": "2026-11-26",
+    "chronos_forecasting_version": "2.3.2",
+    "actual_weight_sha256": "ddcda3c7508bf2528087723e98a20707cc04b7f370ae275a9fd88078ddba4f42"
+  },
+  "native_steps_days": [
+    15,
+    30
+  ],
+  "frame_step_hours": 8,
+  "frame_count": 90,
+  "frame_type": "display_interpolation_of_window_statistics",
+  "layers": {
+    "vegetation": "ndvi_proxy_hindcast_only",
+    "water": "observed_candidates_only",
+    "deformation": "not_connected",
+    "temperature": "not_connected"
+  },
+  "tasks": [
+    {
+      "task_id": "MG-20250724-G1-546f771bd3",
+      "cell_id": "G1",
+      "name": "西北研究网格",
+      "origin": "2025-07-24",
+      "target_start": "2025-08-08",
+      "target_end": "2025-08-23",
+      "prediction_ndvi": 0.7031122446060181,
+      "q10": 0.6387729644775391,
+      "q90": 0.762292742729187,
+      "latest_ndvi": 0.7048925529805774,
+      "latest_date": "2025-07-11",
+      "latest_scene": "S2B_51TWG_20250711_1_L2A",
+      "predicted_change": -0.0017803083745593362,
+      "score": 0.1285401975003833,
+      "actual": 0.7435742542210659,
+      "truth_scenes": [
+        "S2C_51TWG_20250815_0_L2A"
+      ],
+      "center": [
+        123.86,
+        41.84625
+      ],
+      "status": "candidate_not_scheduled",
+      "evidence_kind": "public_satellite_hindcast",
+      "field_verification": "not_performed",
+      "question": "复拍地表覆盖与裸露区域，核对施工活动、季节变化和影像质量；不能仅凭NDVI认定治理效果。",
+      "water_context_ha": 0.0,
+      "priority_rank": 1,
+      "analysis_version": "546f771bd3"
+    },
+    {
+      "task_id": "MG-20250724-G2-546f771bd3",
+      "cell_id": "G2",
+      "name": "中北研究网格",
+      "origin": "2025-07-24",
+      "target_start": "2025-08-08",
+      "target_end": "2025-08-23",
+      "prediction_ndvi": 0.0781094878911972,
+      "q10": 0.053818490356206894,
+      "q90": 0.10770131647586823,
+      "latest_ndvi": 0.04474689451452436,
+      "latest_date": "2025-07-11",
+      "latest_scene": "S2B_51TWG_20250711_1_L2A",
+      "predicted_change": 0.03336259337667284,
+      "score": 0.12530400643650352,
+      "actual": 0.0969182670835194,
+      "truth_scenes": [
+        "S2C_51TWG_20250815_0_L2A"
+      ],
+      "center": [
+        123.88,
+        41.84625
+      ],
+      "status": "candidate_not_scheduled",
+      "evidence_kind": "public_satellite_hindcast",
+      "field_verification": "not_performed",
+      "question": "复拍地表覆盖与裸露区域，核对施工活动、季节变化和影像质量；不能仅凭NDVI认定治理效果。",
+      "water_context_ha": 0.0,
+      "priority_rank": 2,
+      "analysis_version": "546f771bd3"
+    }
+  ]
+}
