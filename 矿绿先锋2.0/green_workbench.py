@@ -10,6 +10,7 @@ import uuid
 
 from seasonal import make_outlook
 from green_context import period_summaries, reference_match, peer_comparison, seasonal_deviation
+from product_availability import combined_availability, product_availability
 
 
 BEIJING = dt.timezone(dt.timedelta(hours=8))
@@ -56,13 +57,16 @@ def plot_bbox(plot):
             max(x for x, _ in points), max(y for _, y in points)]
 
 
-def flatten_observation(row, scene):
+def flatten_observation(row, scene, inventory=None):
     acquired = parse_acquisition(scene["acquired_at"])
     metrics = row.get("metrics") or {}
     indices = metrics.get("indices") or {}
     item = {**scene, **row, "scene_id": scene["scene_id"], "acquired_at": acquired.isoformat(),
             "beijing_time": acquired.astimezone(BEIJING).isoformat(),
             "date": acquired.astimezone(BEIJING).date().isoformat(), "platform": scene["platform"]}
+    source_tiles = row.get("provenance", {}).get("contributing_scenes") or []
+    if source_tiles:
+        item.update(combined_availability((inventory or {}).get(tile["scene_id"], {}) for tile in source_tiles))
     for key in ("savi", "evi2", "ndre", "bsi", "fvc"):
         index = indices.get(key) or {}
         item[key] = index.get("median") if isinstance(index, dict) else None
@@ -77,7 +81,7 @@ class GreenWorkbench:
         self.app = app
         self.root = app.root.resolve()
         self.algorithm_hash = fingerprint([hashlib.sha256((Path(__file__).parent / name).read_bytes()).hexdigest()
-                                           for name in ("green_workbench.py", "greening_pixels.py")])
+                                           for name in ("green_workbench.py", "greening_pixels.py", "product_availability.py")])
         self.series_lock = threading.Lock()
         self.inventory_lock = threading.Lock()
         self.archive = []
@@ -88,7 +92,8 @@ class GreenWorkbench:
                 "scene_id": key, "acquired_at": meta["datetime"], "platform": key.split("_")[0],
                 "collection": "sentinel-2-l2a", "tile": key.split("_")[1],
                 "integrity": meta.get("crop_sha256"), "resolution_m": meta.get("pixel_m"),
-                "bbox": meta.get("bbox_wgs84"), "kind": "archive"}, path.with_suffix(".tif")))
+                "bbox": meta.get("bbox_wgs84"), "kind": "archive",
+                **product_availability(meta, archived=True)}, path.with_suffix(".tif")))
         self.candidates = {}
 
     def inventory(self, plot=None):
@@ -103,7 +108,8 @@ class GreenWorkbench:
             records.append(({"scene_id": key, "acquired_at": meta.get("acquired_utc") or meta["datetime"],
                 "platform": meta["platform"], "collection": meta.get("source"), "tile": meta.get("tile"),
                 "bbox": meta.get("bbox_wgs84") or meta.get("bbox"), "resolution_m": meta.get("pixel_m"),
-                "integrity": meta.get("sha256") or fingerprint(meta), "kind": "imported"}, path))
+                "integrity": meta.get("sha256") or fingerprint(meta), "kind": "imported",
+                **product_availability(meta)}, path))
         if plot:
             west, south, east, north = plot_bbox(plot)
             records = [(s, p) for s, p in records if not s.get("bbox")
@@ -118,7 +124,8 @@ class GreenWorkbench:
         # Precomputed default series can be reused by plots with the same footprint.
         # Cache keys include source hashes and calibration-relevant plot attributes.
         cache_key = fingerprint([CACHE_VERSION, self.algorithm_hash, plot["geometry"], plot.get("target_fvc"),
-                                 plot.get("exclusions"), [(s["scene_id"], s["integrity"]) for s, _ in inventory]])
+                                 plot.get("exclusions"), [(s["scene_id"], s["integrity"], s["available_at"],
+                                                           s["available_basis"]) for s, _ in inventory]])
         saved = self.app.state / "greening_cache" / (cache_key + ".json")
         bundled = self.root / "data/validated_series" / (cache_key + ".json")
         with self.series_lock:
@@ -128,7 +135,7 @@ class GreenWorkbench:
             else:
                 calculated = plot_series(self.root, plot, [p for _, p in inventory]) if inventory else []
                 by_id = {s["scene_id"]:s for s,_ in inventory}
-                rows = [flatten_observation(r, by_id[r["scene_id"]]) for r in calculated]
+                rows = [flatten_observation(r, by_id[r["scene_id"]], by_id) for r in calculated]
                 saved.parent.mkdir(exist_ok=True)
                 tmp = saved.with_name(uuid.uuid4().hex + ".tmp")
                 try:
@@ -184,7 +191,7 @@ class GreenWorkbench:
         # Use one optical product family to avoid introducing a cross-product
         # shift or double-counting an S2 acquisition also distributed as HLS.
         native = [r for r in bundle["observations"] if "hls" not in (r.get("collection") or "").lower()]
-        result = make_outlook(native, as_of, plot)
+        result = make_outlook(native, as_of, plot, require_availability=True)
         result["series_family"] = "Sentinel-2 L2A"
         peers = [(other,self.observations(other,as_of)["observations"]) for other in self.app.plots()
                  if reference_match(plot, other, as_of)]
