@@ -377,8 +377,11 @@ def _warp(array, band, target, method, *, missing=0.):
     if (band.crs, band.affine, band.shape) == (target.crs, target.affine, target.shape):
         return array
     result = np.full(target.shape, missing, dtype=array.dtype)
+    # Zero is a real QA class and a real value in fractional-support masks.
+    # GDAL can remap valid zero to one when zero is reserved as destination nodata.
+    # Preserve all input codes; the prefilled destination supplies the exterior.
     reproject(array, result, src_transform=band.affine, src_crs=band.crs,
-              dst_transform=target.affine, dst_crs=target.crs, dst_nodata=missing,
+              dst_transform=target.affine, dst_crs=target.crs, init_dest_nodata=False,
               resampling=method)
     return result
 

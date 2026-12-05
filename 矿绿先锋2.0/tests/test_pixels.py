@@ -8,10 +8,12 @@ import numpy as np
 import rasterio
 from rasterio.transform import from_origin
 from rasterio.warp import transform
+from rasterio.enums import Resampling
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from greening_pixels import compare_plot, plot_series
+from greening_pixels import compare_plot, plot_series, _warp
 
 
 CRS = 'EPSG:32651'
@@ -37,6 +39,15 @@ def write_tiff(path, arrays, descriptions, *, resolution=20, nodata=None, timest
 
 
 class PixelTests(unittest.TestCase):
+    def test_reprojection_keeps_zero_qa_and_incomplete_support(self):
+        source = SimpleNamespace(crs=CRS, shape=(1, 2), affine=from_origin(500000, 4650000, 20, 20))
+        fine = SimpleNamespace(crs=CRS, shape=(2, 4), affine=from_origin(500000, 4650000, 10, 10))
+        coarse = SimpleNamespace(crs=CRS, shape=(1, 1), affine=from_origin(500000, 4650000, 40, 20))
+        qa = np.array([[1, 0]], dtype=np.uint8)
+        np.testing.assert_array_equal(_warp(qa, source, fine, Resampling.nearest),
+                                      [[1, 1, 0, 0], [1, 1, 0, 0]])
+        self.assertAlmostEqual(_warp(qa.astype(np.float32), source, coarse, Resampling.average)[0, 0], .5)
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -152,7 +163,7 @@ class PixelTests(unittest.TestCase):
         self.assertAlmostEqual(sum(reason_areas.values()), .64)
 
     def test_archive_series_preserves_demo_ndvi(self):
-        feature = json.loads(next((ROOT / 'examples').glob('*.geojson')).read_text(encoding='utf-8'))
+        feature = json.loads((ROOT / 'examples/西北坡面演示地块.geojson').read_text(encoding='utf-8'))
         plot = {'id': 'demo', 'version': 1, 'geometry': feature['geometry']}
         crops = (ROOT / 'data/raw/crops').glob('*.tif')
         series = plot_series(ROOT, plot, crops)
