@@ -18,3 +18,7 @@ https://registry.opendata.aws/copernicus-dem/
 [Copernicus 数据空间](https://dataspace.copernicus.eu/) · [NASA HLS](https://hls.gsfc.nasa.gov/data-products/) · [HLS v2 镜像目录](https://planetarycomputer.microsoft.com/dataset/group/hls2)
 
 项目标志由项目团队提供；清华大学校徽与校名图片来源记录保留在 `web/assets/brand` 中。
+
+## 2.1 西露天矿专题
+
+2021、2025 年春夏秋的局部影像包含经裁剪处理的 Copernicus Sentinel-2 数据，逐波段原始地址、比例尺、偏移与校验值随各景保存。ESA WorldCover 2021 v200（© ESA WorldCover project 2021，基于 Sentinel-1/2）以 CC BY 4.0 提供。WRI 与 Meta 的全球高分辨率冠层高度 v1 同以 CC BY 4.0 提供。本项目裁剪了两份地图，并从高度估计计算 10 米网格均高及高冠层比例，保存了出处与派生方法。[ESA WorldCover](https://esa-worldcover.org/en/data-access) · [WRI / Meta 产品登记](https://registry.opendata.aws/dataforgood-fb-forests/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)

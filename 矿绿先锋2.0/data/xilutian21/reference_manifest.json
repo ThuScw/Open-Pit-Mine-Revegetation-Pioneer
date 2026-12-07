@@ -1,0 +1,41 @@
+{
+  "bbox_wgs84": [
+    123.838,
+    41.822,
+    123.932,
+    41.865
+  ],
+  "sources": {
+    "worldcover2021": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N39E123_Map.tif",
+    "canopy_native": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/130332220.tif"
+  },
+  "worldcover2021": {
+    "product": "ESA WorldCover 2021 v200",
+    "license": "CC BY 4.0",
+    "source_documentation": "https://esa-worldcover.org/en/data-access",
+    "use": "2021 annual land-cover map from Sentinel-1/2; shared S2 inputs; not field truth."
+  },
+  "canopy_native": {
+    "product": "WRI / Meta High Resolution Canopy Height Maps v1",
+    "license": "CC BY 4.0",
+    "source_documentation": "https://registry.opendata.aws/dataforgood-fb-forests/",
+    "acquisition": "Historical Maxar Vivid mosaic; 80% of global imagery from 2018–2020. Local date unresolved.",
+    "unit": "estimated metres, integer heights; non-masked zeros retained"
+  },
+  "canopy_structure": {
+    "crs": "EPSG:32651",
+    "pixel_m": 10,
+    "bands": [
+      "mean estimated height (m)",
+      "fraction of valid area at estimated height >= 5 m",
+      "fraction of source support valid"
+    ],
+    "method": "area average of source samples, edge grid cropped inward",
+    "use": "Historical tree structure reference; low height includes shrubs, herbs and bare land."
+  },
+  "sha256": {
+    "worldcover2021.tif": "48add7a4f0919ff03d4ff77dbbe3b2cef2a0a4f89f54f419c9fdcc65aefba799",
+    "canopy_native.tif": "678d534a75c4d9fa15f8db82974ef6825eedd18e7cee8846238957453fe5a1ab",
+    "canopy_structure.tif": "6fd56ae6751074dda0be2085387d97ed22e540ba7e793f8bb69e029b5456f844"
+  }
+}
