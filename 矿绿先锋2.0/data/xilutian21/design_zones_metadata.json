@@ -1,0 +1,264 @@
+{
+  "source": {
+    "path": "参考资料/抚顺矿坑生态修复工程-环境影响报告表.pdf",
+    "date": "2024-09",
+    "edition": "报批稿",
+    "sha256": "b90fa4673dc731cc56d03f0abdfbf1f461d917812d09dfee20b7853e8edb7e48",
+    "page_convention": "PDF中的物理页码，从1开始",
+    "center_table_page": 20,
+    "design_area_page": 24,
+    "reference_figure_page": 77,
+    "reference_figure_printed_page": 75,
+    "appendix_table_pages": [
+      87,
+      88,
+      89,
+      90,
+      91,
+      92,
+      93
+    ],
+    "maintenance_years": 3,
+    "maintenance_source_page": 39,
+    "planned_main_construction": [
+      "2024-06",
+      "2024-11"
+    ],
+    "planned_acceptance": "2024-12",
+    "schedule_source_page": 40,
+    "general_acceptance_scope_ha": 200,
+    "acceptance_scope_source_page": 71,
+    "numeric_vegetation_coverage_target_pct": null
+  },
+  "geometry": {
+    "stored_coordinates": "WGS 84 longitude, latitude (GeoJSON)",
+    "calculation_crs": "EPSG:32651",
+    "archive_footprint_utm": [
+      569690,
+      4631220,
+      576420,
+      4634670
+    ],
+    "archive_footprint_basis": "既有10米Sentinel-2导入裁剪范围；具体影像覆盖与质量需逐景计算",
+    "digitization": "逐区追踪附图5栅格治理范围线中心；南帮跨红色矿坑线的两处断口按相邻线段续接",
+    "registration_reference": "矿绿先锋2.0/web/assets/mine_truecolour.png",
+    "reference_scene": "S2B_51TWG_20250711_1_L2A",
+    "reference_bounds_utm": [
+      569700,
+      4631240,
+      576400,
+      4634660
+    ],
+    "reference_sha256": "8f71633a56f285fb574198c11430c0958bbef5ef4fa0df2d726dbe11f8e15845",
+    "figure_embedded_image_sha256": "20ae298396f4a03acbf3166089c484d67afbeac4e0cf4040957422bb4dd5b921",
+    "figure_pixel_to_reference_pixel_affine": [
+      [
+        0.3179253741552667,
+        0.0026283753512542146,
+        62.13801895207639
+      ],
+      [
+        -0.0029249492999290083,
+        0.3158045816136629,
+        40.769498740745625
+      ]
+    ],
+    "reference_scale_m_per_figure_px": 3.1688,
+    "figure_printed_scale_m_per_px": 2.6316,
+    "registration": {
+      "fit_inliers": 31,
+      "fit_candidate_matches": 69,
+      "held_out_chip_candidates": 19,
+      "held_out_chip_matched": 10,
+      "held_out_rmse_m": 10.76,
+      "held_out_p95_m": 18.71,
+      "held_out_max_m": 21.51,
+      "held_out_matches": [
+        {
+          "figure_xy": [
+            240,
+            97
+          ],
+          "sentinel2_col_row": [
+            139,
+            71
+          ],
+          "correlation": 0.737,
+          "residual_m": 4.27
+        },
+        {
+          "figure_xy": [
+            1093,
+            110
+          ],
+          "sentinel2_col_row": [
+            410,
+            72
+          ],
+          "correlation": 0.482,
+          "residual_m": 3.21
+        },
+        {
+          "figure_xy": [
+            1339,
+            102
+          ],
+          "sentinel2_col_row": [
+            487,
+            69
+          ],
+          "correlation": 0.45,
+          "residual_m": 11.1
+        },
+        {
+          "figure_xy": [
+            1580,
+            120
+          ],
+          "sentinel2_col_row": [
+            565,
+            74
+          ],
+          "correlation": 0.459,
+          "residual_m": 2.29
+        },
+        {
+          "figure_xy": [
+            1765,
+            153
+          ],
+          "sentinel2_col_row": [
+            624,
+            84
+          ],
+          "correlation": 0.484,
+          "residual_m": 3.3
+        },
+        {
+          "figure_xy": [
+            232,
+            211
+          ],
+          "sentinel2_col_row": [
+            136,
+            107
+          ],
+          "correlation": 0.648,
+          "residual_m": 5.28
+        },
+        {
+          "figure_xy": [
+            320,
+            776
+          ],
+          "sentinel2_col_row": [
+            167,
+            285
+          ],
+          "correlation": 0.522,
+          "residual_m": 10.91
+        },
+        {
+          "figure_xy": [
+            1135,
+            880
+          ],
+          "sentinel2_col_row": [
+            426,
+            314
+          ],
+          "correlation": 0.532,
+          "residual_m": 15.29
+        },
+        {
+          "figure_xy": [
+            1354,
+            873
+          ],
+          "sentinel2_col_row": [
+            496,
+            312
+          ],
+          "correlation": 0.51,
+          "residual_m": 12.08
+        },
+        {
+          "figure_xy": [
+            1800,
+            803
+          ],
+          "sentinel2_col_row": [
+            637,
+            287
+          ],
+          "correlation": 0.592,
+          "residual_m": 21.51
+        }
+      ]
+    },
+    "spatial_uncertainty_m": 30,
+    "spatial_uncertainty_basis": "留出影像匹配残差P95加10米后向上整至10米，最小20米；仅描述图件配准与描边尺度",
+    "boundary_limit": "图件提供参考范围；测绘边界、施工实界、可绿化范围、子地块界线待原始设计图及竣工资料核对",
+    "eligible_definition": "按定位不确定性内缩后，去除小于0.09公顷的碎块，核心至少0.25公顷且不少于参考面积的15%；仅可用于参考核心遥感统计，仍需逐景覆盖和质量检查",
+    "area_ha_meaning": "环评分区设计修复面积，包含部分原林抚育及道路等配套工程",
+    "geometry_area_ha_meaning": "附图5近似参考范围在UTM下的平面面积",
+    "overlaps": [],
+    "zone_count": 8,
+    "eligible_count": 5,
+    "design_area_ha": 200.0,
+    "figure_reference_area_ha": 188.2441
+  },
+  "parent_areas": [
+    {
+      "id": "west-end",
+      "name": "西端帮总体生态修复区",
+      "area_ha": 66.9121,
+      "child_ids": [
+        "west-28-5",
+        "road-w1200-e100",
+        "west-conservation",
+        "repair-works"
+      ]
+    },
+    {
+      "id": "north",
+      "name": "北帮W200-E2000生态修复区",
+      "area_ha": 3.211,
+      "child_ids": [
+        "north-w200-e2000"
+      ]
+    },
+    {
+      "id": "east",
+      "name": "东端帮生态修复区",
+      "area_ha": 10.1123,
+      "child_ids": [
+        "east-end"
+      ]
+    },
+    {
+      "id": "south",
+      "name": "南帮W500-E3000生态修复区",
+      "area_ha": 88.184,
+      "child_ids": [
+        "south-w500-e3000"
+      ]
+    },
+    {
+      "id": "service",
+      "name": "服务厂保护保育区",
+      "area_ha": 31.5806,
+      "child_ids": [
+        "service-yard"
+      ]
+    }
+  ],
+  "appendix_audit": {
+    "file": "design_appendix_audit.json",
+    "source_crs_confirmed": false,
+    "inferred_axis_order": "x为北坐标，y为东坐标，单位米；转换调用使用东、北顺序",
+    "basis": "表2-1中心与附图5参考范围独立比较；核对123°E中央经线常见候选投影",
+    "finding": "附表2缺闭合点且直连自交；其他点组面积偏小并有明显错位。附表8与服务厂位置面积相近，坐标系及是否完整仍未核实。保留原始记录，不进入监测范围。",
+    "candidate_4550_overlaps": []
+  }
+}
