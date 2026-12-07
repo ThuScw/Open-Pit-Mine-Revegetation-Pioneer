@@ -1,0 +1,30 @@
+.west-page .top-actions label,.west-page #export,.west-page .demo-banner{display:none}
+.west-study{display:grid;gap:18px;min-width:0;color:#dce7eb}
+.west-study .page-heading{margin:0;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.west-study h1{font-size:clamp(1.5rem,2.6vw,2.3rem);line-height:1.25;margin:0 0 6px}
+.west-study p{line-height:1.6;margin:7px 0;color:#acbfc4}
+.west-study a{color:#a2deca;text-decoration:underline;text-underline-offset:3px}
+.west-link{padding:8px 12px;font-size:.9rem;white-space:nowrap}
+.west-controls,.west-card{background:#14232e;border:1px solid #30434f;border-radius:8px;padding:16px 20px}
+.west-controls{display:flex;align-items:end;gap:20px;flex-wrap:wrap}
+.west-study label{font-size:.87rem;color:#bdd2d6;display:grid;gap:5px}
+.west-study select{max-width:100%;color:#e2eff0;background:#152b38;border:1px solid #4b6471;padding:6px 10px;border-radius:4px;min-height:34px}
+.west-controls a{margin-left:auto;align-self:center;font-size:.9rem}
+.west-columns{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(270px,1fr);gap:18px}
+.west-card{min-width:0}
+.west-card h2{font-size:1.08rem;margin:0 0 12px;color:#e7f4ed}
+.west-card canvas{width:100%;height:auto;display:block;border:1px solid #364d59;border-radius:4px}
+.west-card .west-caption{font-size:.84rem;color:#acc0c7}
+.west-key{display:inline-flex;align-items:center;gap:.35em;margin-left:.7em}
+.west-key i{width:.8em;height:.8em;border:1px solid #799093}
+.west-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 16px;margin:14px 0}
+.west-stats div{display:flex;flex-direction:column;gap:3px;border-bottom:1px solid #344750;padding-bottom:6px}
+.west-stats span{font-size:.82rem;color:#b0c6c9}
+.west-stats strong{font-size:1.16rem;font-variant-numeric:tabular-nums}
+.west-scroll{overflow:auto;max-height:360px}
+.west-scroll table{width:100%;border-collapse:collapse;font-size:.9rem}
+.west-scroll :is(td,th){padding:8px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid #31434f;font-variant-numeric:tabular-nums}
+.west-scroll :is(td,th):first-child{text-align:left;padding-left:0}
+.west-scroll th{position:sticky;top:0;background:#192c38;color:#c2d7da}
+@media(max-width:960px){.west-columns{grid-template-columns:1fr}.west-controls{gap:12px}}
+@media(max-width:620px){.west-study .page-heading{align-items:start;flex-direction:column}.west-controls,.west-card{padding:12px}.west-controls label{width:100%}.west-controls a{margin-left:0}.west-link{padding-left:0}}

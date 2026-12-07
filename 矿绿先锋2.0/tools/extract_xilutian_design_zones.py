@@ -25,6 +25,8 @@ from shapely.validation import explain_validity
 APP = Path(__file__).resolve().parents[1]
 PROJECT = APP.parent
 PDF_PATH = PROJECT / "参考资料/抚顺矿坑生态修复工程-环境影响报告表.pdf"
+if not PDF_PATH.is_file():
+    PDF_PATH = APP / "docs/抚顺矿坑生态修复工程-环境影响报告表.pdf"
 REF_PATH = APP / "web/assets/mine_truecolour.png"
 REF_BOUNDS = (569700, 4631240, 576400, 4634660)
 FIGURE_PAGE = 77

@@ -123,7 +123,7 @@ class App:
   asof=date(asof or latest);plots=self.plots();assess=[self.assessment(p,asof) for p in plots]
   with self.db() as db:
    jobs=[{**json.loads(r['body']),'id':r['id'],'status':r['status']} for r in db.execute('SELECT * FROM jobs ORDER BY rowid DESC LIMIT 8')]
-  return {'app':'矿绿先锋','instance_id':hashlib.sha256(str(self.state.resolve()).encode('utf-8')).hexdigest()[:20],'version':'2.0.0','mode':'demo' if self.state.name in ['state_demo','state_presentation'] else 'work','as_of':asof,'latest_scene':latest,'plots':plots,'assessments':assess,'tasks':self.tasks(),'records':self.records(),'scenes':sorted(self.scenes+imported,key=lambda s:s['date']),'models':self.models,'metrics':read(self.root/'data/metrics.json',[]),'jobs':jobs}
+  return {'app':'矿绿先锋','instance_id':hashlib.sha256(str(self.state.resolve()).encode('utf-8')).hexdigest()[:20],'version':'2.1.0','mode':'demo' if self.state.name in ['state_demo','state_presentation'] else 'work','as_of':asof,'latest_scene':latest,'plots':plots,'assessments':assess,'tasks':self.tasks(),'records':self.records(),'scenes':sorted(self.scenes+imported,key=lambda s:s['date']),'models':self.models,'metrics':read(self.root/'data/metrics.json',[]),'jobs':jobs}
  def save_plot(self,v):
   id=v.get('id');old=self.plot(id) if id else None
   if old and old['kind']=='reference':raise ValueError('历史观测区边界已归档；请新建修复工程地块')
@@ -219,6 +219,24 @@ class Handler(BaseHTTPRequestHandler):
   a=self.server.app;url=urlparse(self.path);path=unquote(url.path);q=parse_qs(url.query)
   try:
    if path=='/api/session':return self.send({'token':a.token})
+   if path.startswith('/api/v21/'):
+    directory=a.root/'data'/'xilutian21'
+    files={'/api/v21/assessment':'assessment.json','/api/v21/zones':'design_zones.geojson',
+           '/api/v21/references':'reference_manifest.json','/api/v21/change':'maps/change_patches.geojson',
+           '/api/v21/strata':'maps/spectral_strata_2021.geojson','/api/v21/fcover':'fcover/comparison.json'}
+    name=files.get(path)
+    if path.startswith('/api/v21/maps/'):
+     filename=path.removeprefix('/api/v21/maps/')
+     if filename.endswith('.json') and filename[:-5] and all(c.isascii() and (c.isalnum() or c in '-_') for c in filename[:-5]):
+      name='maps/'+filename
+    if path.startswith('/api/v21/rasters/'):
+     filename=path.removeprefix('/api/v21/rasters/')
+     if filename and all(c.isascii() and (c.isalnum() or c in '-_.') for c in filename) and '..' not in filename:
+      candidate=directory/'fcover'/'rasters'/filename
+      if candidate.is_file() and candidate.suffix in ('.tif','.png'):
+       return self.send(candidate.read_bytes(),ctype='image/png' if candidate.suffix=='.png' else 'image/tiff')
+    if name is None or not (directory/name).is_file():return self.send({'error':'未找到 2.1 数据产品'},404)
+    return self.send((directory/name).read_bytes())
    if path.startswith('/api/v2/'):
     params={key:values[0] for key,values in q.items()}
     if path=='/api/v2/job':return self.send(a.green.job(params.get('id')))

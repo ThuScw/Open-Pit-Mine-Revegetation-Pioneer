@@ -20,9 +20,14 @@ def start(state,preferred,no_browser):
  record=state/'service.json'
  saved=json.loads(record.read_text(encoding='utf-8')) if record.exists() else {}
  port=saved.get('port',preferred)
- if not own(snapshot(port),state):
+ running=snapshot(port)
+ if own(running,state) and running.get('version')!='2.1.0' and record.exists():
+  stop(state)
+  running={}
+ if not own(running,state) or running.get('version')!='2.1.0':
   for port in range(preferred,preferred+40):
-   if own(snapshot(port),state):break
+   candidate=snapshot(port)
+   if own(candidate,state) and candidate.get('version')=='2.1.0':break
    probe=socket.socket()
    try:
     probe.bind(('127.0.0.1',port))
@@ -42,7 +47,7 @@ def start(state,preferred,no_browser):
    if own(snapshot(port),state):break
    if p.poll() is not None:raise RuntimeError('服务启动失败，请查看 '+str(state/'server_error.log'))
   else:raise RuntimeError('没有可用的本机端口，请关闭重复启动的程序后重试。')
- url=f'http://127.0.0.1:{port}/'+('?demo=1#greening' if state.name=='state_presentation' else '#greening')
+ url=f'http://127.0.0.1:{port}/'+('?demo=1#xilutian' if state.name=='state_presentation' else '#xilutian')
  (state/'当前访问地址.txt').write_text(url,encoding='utf-8')
  print('矿绿先锋已启动：'+url)
  if not no_browser:webbrowser.open(url)
