@@ -8,6 +8,7 @@ import tempfile
 import rasterio
 
 from verify_v2 import DemoAPI, require, serve_demo
+from version import VERSION
 
 ROOT = Path(__file__).resolve().parent
 
@@ -31,7 +32,7 @@ def verify(root=ROOT):
     with tempfile.TemporaryDirectory() as state, serve_demo(root, Path(state)) as port:
         api = DemoAPI(port)
         snapshot = api.get("/api/snapshot")
-        require(snapshot["version"] == "2.1.0", "运行版本错误")
+        require(snapshot["version"] == VERSION, "运行版本错误")
         result = api.get("/api/v21/assessment")
         features = api.get("/api/v21/zones")["features"]
         refs = api.get("/api/v21/references")
@@ -107,7 +108,7 @@ def verify(root=ROOT):
         blind = json.loads((data / "figure_reference_comparison.json").read_text(encoding="utf8"))
         require(blind["published_layer"]["sha256"] == digest(data / "maps/spectral_strata_2021.json"),
                 "盲核所用图层版本不一致")
-    return {"version": "2.1.0", "passed": True, "checks": checks}
+    return {"version": VERSION, "product_series": "2.1", "passed": True, "checks": checks}
 
 
 if __name__ == "__main__":

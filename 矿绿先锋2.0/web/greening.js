@@ -38,7 +38,7 @@ const bareSoilBins = {bounds: [-.3, -.1, .1, .3], colors: ['#197a56', '#83b877',
   labels: ['<−0.3', '−0.3 至 −0.1', '−0.1 至 0.1', '0.1 至 0.3', '≥0.3']};
 const indexBins = layer => layer === 'bsi' ? bareSoilBins : vegetationBins;
 const metricNames = [
-  ['planned_ha', '计划评价范围', ' ha'],
+  ['planned_ha', '监测范围', ' ha'],
   ['common_valid_ha', '共同有效面积', ' ha'],
   ['missing_ha', '缺测面积', ' ha'],
   ['fvc_before_pct', '基期平均覆盖度', '%'],
@@ -255,7 +255,7 @@ export function greeningView(selectPlot) {
       '<label class="green-field">评价地块' + selectPlot + '</label><div id="green-scene-controls"></div>' +
       '<details id="green-calibration"><summary>覆盖度校准和阈值</summary><div id="green-calibration-controls"></div></details>' +
       '<div class="green-actions">' + button('计算空间对比', 'compare', 'primary') +
-      '<button type="button" data-action="task" data-kind="inspection">发起核查</button></div><div id="green-control-status" role="status"></div>') +
+      '<button type="button" data-page="inspection">查看斑块复核</button></div><div id="green-control-status" role="status"></div>') +
     panel('面积与覆盖度', 'green-metric-panel', notice('计算后显示地块统计。')) +
     '</aside></div>' +
     panel('观测时间轴', 'green-observation-panel', notice('正在读取原始采集记录…'),
@@ -272,11 +272,11 @@ function renderRecommendations(result) {
   const supplied = result.recommendations || [];
   if (Array.isArray(supplied) && supplied.length && supplied.every(item => typeof item === 'string')) return supplied;
   const items = [];
-  if (m.redegraded_ha > 0) items.push('优先到再次退化区核查扰动和养护记录，确认缺株后评估补植。');
-  if (m.persistent_exposure_ha > 0) items.push('对持续低覆盖区核对工程排除范围、种植时间与施工计划。');
+  if (m.redegraded_ha > 0) items.push('在再次低覆盖位置核对影像和现场照片，记录裸地、遮阴或植被稀疏的实际范围。');
+  if (m.persistent_exposure_ha > 0) items.push('在持续低覆盖区核对底材、坡向、观测排除范围及样方盖度。');
   if (m.loss_ha > 0) items.push('在相近物候条件下补采覆盖损失区，现场核查时对照基期和本期影像。');
   if (m.gain_ha > 0) items.push('在下一可比生长季复查新增复绿区，记录能持续保持的位置。');
-  if (m.missing_ha > 0) items.push('为缺测区补选低云影像，复评时沿用同一工程边界。');
+  if (m.missing_ha > 0) items.push('为缺测区补选低云影像，复评时沿用同一监测边界。');
   if (m.common_valid_ha > 0 && !items.length) items.push('沿用相近物候窗口继续跟踪现场状态。');
   return items;
 }
@@ -537,8 +537,8 @@ function downloadResult(blob, plot, asOf, name, extension) {
 }
 
 function savePatches(plot, asOf, result) {
-  const areaBasis = '斑块面积按有效像元与工程边界的交叠面积折算，并扣除档案排除区。';
-  const footprintBasis = '几何为 WGS84 像元外框，用于斑块定位。边缘面积已按工程边界裁剪。';
+  const areaBasis = '斑块面积按有效像元与监测边界的交叠面积折算，并扣除档案排除区。';
+  const footprintBasis = '几何为 WGS84 像元外框，用于斑块定位。边缘面积已按监测边界裁剪。';
   const features = (result.patches?.features || []).map(feature => ({...feature, properties: {
     ...feature.properties, category_label: result.map.legend?.[feature.properties.category] || feature.properties.category,
     area_unit: 'ha', area_basis: areaBasis, geometry_note: footprintBasis,
@@ -668,7 +668,7 @@ export function mountGreening(root, {api, plot, asOf, instance, toast}) {
     refreshControls();
     renderCalibration(value.calibration);
     if (prefs.selected.length >= prefs.count && prefs.selected.slice(0, prefs.count).every(Boolean)) runComparison();
-    else if (!scenes.length) q(view, '#green-map-panel').innerHTML = notice('暂无可用于空间对比的影像。可到数据来源按工程边界检索和导入。') +
+    else if (!scenes.length) q(view, '#green-map-panel').innerHTML = notice('暂无可用于空间对比的影像。可到数据来源按监测边界检索和导入。') +
       '<button type="button" data-page="data">前往数据来源 ↗</button>';
     else q(view, '#green-map-panel').innerHTML = notice('选齐对比场景后计算。');
   }
@@ -718,9 +718,7 @@ export function mountGreening(root, {api, plot, asOf, instance, toast}) {
       renderMaps(view, value, plot, prefs);
       const metrics = value.metrics || {};
       q(view, '#green-metric-panel').innerHTML = metricList(metrics, value.observations.length) +
-        notice(comparisonBasis(value)) + (plot.target_fvc == null ? notice('档案中未登记工程覆盖目标。') :
-          notice('档案覆盖目标 ' + fraction(plot.target_fvc) + '。')) +
-        notice(calibrationText(value.calibration)) + listNotes(value.quality?.warnings || []);
+        notice(comparisonBasis(value)) + notice(calibrationText(value.calibration)) + listNotes(value.quality?.warnings || []);
       const patches = zoneTable(value);
       const recommendations = renderRecommendations(value);
       q(view, '#green-analysis').innerHTML = panel('逐景覆盖度统计', 'green-per-scene', sceneMetrics(value.observations)) +

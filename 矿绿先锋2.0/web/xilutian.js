@@ -113,12 +113,12 @@ export async function mountWestMine(view, api, current) {
     const layers=[...coverLayers,...study.maps];
     const el=document.createElement('article');el.className='west-study';
     el.innerHTML='<div class="page-heading"><div><h1>西露天矿绿化检测与修复评估</h1>'+
-      '<p>按工程设计分区查看卫星观测、同季变化和检验结果。</p></div>'+
+      '<p>以环评附图为分区参考，查看卫星观测、同季变化和检验结果。</p></div>'+
       '<a class="west-link" href="/api/v21/assessment" download="西露天矿2.1分区评估.json">下载评估数据</a></div>'+
-      '<div class="west-controls"><label>工程分区<select data-zone>'+options(study.zones,'id',z=>z.name)+'</select></label>'+
-      '<label>卫星图层<select data-layer><option value="">真彩与工程参考边界（2025-07-11）</option>'+options(layers,'id',m=>m.label)+'</select></label>'+
+      '<div class="west-controls"><label>参考分区<select data-zone>'+options(study.zones,'id',z=>z.name)+'</select></label>'+
+      '<label>卫星图层<select data-layer><option value="">真彩与环评参考边界（2025-07-11）</option>'+options(layers,'id',m=>m.label)+'</select></label>'+
       '<a href="/api/v21/zones" download="西露天矿参考分区.geojson">下载分区 GeoJSON</a></div>'+
-      '<div class="west-columns"><section class="west-card"><h2>分区位置与卫星分布</h2><canvas width="900" height="465" aria-label="卫星指标与工程分区叠加图"></canvas>'+
+      '<div class="west-columns"><section class="west-card"><h2>分区位置与卫星分布</h2><canvas width="900" height="465" aria-label="卫星指标与参考分区叠加图"></canvas>'+
       '<p class="west-caption" data-legend></p></section><section class="west-card" data-zone-info></section></div>'+
       '<section class="west-card" data-cover></section><section class="west-card" data-comparison></section><section class="west-card" data-phenology></section><section class="west-card" data-observations></section>'+
       '<section class="west-card" data-validation></section>';
@@ -215,7 +215,7 @@ function renderCover(box,zone,cover){
 }
 
 function renderComparisons(box,z){
-  box.innerHTML='<h2>同季变化</h2><p class="west-caption">共同有效地表上的配对观测。两个时点之间的变化包括自然物候与工程影响。</p>';
+  box.innerHTML='<h2>同季变化</h2><p class="west-caption">共同有效地表上的配对观测。两期变化可能受物候、地面扰动和观测条件影响。</p>';
   const pairs=z.reference_2021_2025_comparisons||[];
   if(!pairs.length){box.insertAdjacentHTML('beforeend','<p>当前分区缺少可比较的同期观测。</p>');return;}
   const table=document.createElement('div');table.className='west-scroll';

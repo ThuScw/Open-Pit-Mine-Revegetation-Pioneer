@@ -1,0 +1,448 @@
+import {mountPhenology} from './phenology23.js';
+
+const endpoint = '/api/pro/remote/';
+const esc = value => String(value ?? '').replace(/[&<>"']/g, ch =>
+  ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[ch]));
+const num = (value, digits=2) => value == null ? '—' : Number(value).toFixed(digits);
+const percent = (value, digits=1) => value == null ? '—' : num(value, digits) + '%';
+const options = items => items.map(([id, name]) => '<option value="' + esc(id) + '">' + esc(name) + '</option>').join('');
+const table = (head, rows) => '<div class="remote-table"><table><thead><tr>' +
+  head.map(value => '<th scope="col">' + esc(value) + '</th>').join('') + '</tr></thead><tbody>' +
+  rows.map(row => '<tr>' + row.map(value => '<td>' + esc(value) + '</td>').join('') + '</tr>').join('') +
+  '</tbody></table></div>';
+const detail = (name, content) => '<details><summary>' + esc(name) + '</summary>' + content + '</details>';
+const metric = (label, value) => '<div><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong></div>';
+const area = value => value == null ? '—' : num(value) + ' ha';
+const pp = value => value == null ? '—' : num(value) + ' 个百分点';
+const mapColors = [[116,128,138,255], [78,177,110,255], [235,122,92,255], [211,205,165,255]];
+const query = request => new URLSearchParams(request).toString();
+const styles = `<style>
+.remote23 {display:grid;gap:1rem}
+.remote23 h2,.remote23 h3,.remote23 p {margin:.3rem 0 .7rem}
+.remote23 fieldset {border:1px solid var(--line,#8795a155);border-radius:8px;padding:.8rem 1rem;min-width:0}
+.remote23 fieldset legend {font-weight:650;padding:0 .45rem}
+.remote23 label {display:inline-grid;gap:.3rem;font-size:.9rem}
+.remote23 select,.remote23 button {min-height:2.15rem}
+.remote23 .remote-tools,.remote23 .remote-legend {display:flex;flex-wrap:wrap;align-items:end;gap:.65rem 1rem}
+.remote23 .remote-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:1rem;align-items:start}
+.remote23 .remote-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:.6rem}
+.remote23 .remote-metrics div {padding:.65rem;border:1px solid var(--line,#8795a155);border-radius:6px}
+.remote23 .remote-metrics span,.remote23 .remote-metrics strong {display:block}
+.remote23 .remote-metrics span,.remote23 .remote-note {font-size:.84rem}
+.remote23 .remote-metrics strong {font-size:1.25rem}
+.remote23 .remote-table {overflow-x:auto;max-width:100%}
+.remote23 table {font-size:.83rem;width:100%;border-collapse:collapse}
+.remote23 td,.remote23 th {text-align:left;padding:.45rem .55rem;border-bottom:1px solid var(--line,#8795a155)}
+.remote23 td {font-variant-numeric:tabular-nums}
+.remote23 details {border-top:1px solid var(--line,#8795a155);padding:.65rem 0}
+.remote23 summary {cursor:pointer;font-weight:650}
+.remote23 canvas {display:block;width:100%;height:auto;background:#172833;border-radius:.5rem;margin:.5rem 0}
+.remote23 .remote-legend {align-items:center;font-size:.82rem}
+.remote23 .remote-legend span {display:inline-flex;align-items:center;gap:.35rem}
+.remote23 .remote-legend i {display:inline-block;width:.8rem;height:.8rem;border-radius:2px}
+.remote23 .remote-histogram {display:grid;grid-template-columns:70px 1fr 54px;gap:.25rem .5rem;align-items:center;font-size:.82rem}
+.remote23 .remote-histogram span:nth-child(3n) {text-align:right}
+.remote23 progress {width:100%;height:.65rem;accent-color:#67a682}
+</style>`;
+
+function drawMap(canvas, data, layer) {
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#172833';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!data.width || !data.layers?.[layer]) return;
+  const raster = document.createElement('canvas');
+  raster.width = data.width;
+  raster.height = data.height;
+  const rc = raster.getContext('2d');
+  const image = rc.createImageData(data.width, data.height);
+  const src = atob(data.layers[layer]);
+  for (let i = 0; i < src.length; i++) {
+    const cell = src.charCodeAt(i);
+    if (cell === 255) continue;
+    if (layer === 'change') {
+      image.data.set(mapColors[cell], i * 4);
+    } else {
+      const shade = cell / 100;
+      image.data.set(cell === 254 ? mapColors[0] :
+        [Math.round(174 - 120 * shade), Math.round(126 + 75 * shade), Math.round(77 + 31 * shade), 255], i * 4);
+    }
+  }
+  rc.putImageData(image, 0, 0);
+  const scale = Math.min((canvas.width - 34) / data.width, (canvas.height - 40) / data.height);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(raster, (canvas.width - data.width * scale) / 2, 18, data.width * scale, data.height * scale);
+  const metres = data.width >= 35 ? 100 : 30;
+  ctx.strokeStyle = '#e8f2f4';
+  ctx.fillStyle = '#e8f2f4';
+  ctx.font = '14px system-ui';
+  ctx.beginPath();
+  ctx.moveTo(18, canvas.height - 14);
+  ctx.lineTo(18 + metres * scale / 10, canvas.height - 14);
+  ctx.stroke();
+  ctx.fillText(metres + ' m', 18, canvas.height - 19);
+  ctx.fillText('↑ 北', canvas.width - 50, 21);
+}
+
+function histogram(observation, thresholds) {
+  if (!observation) return '';
+  const bins = observation.bins_ha;
+  const max = Math.max(.01, ...bins);
+  return '<div class="remote-histogram">' + bins.map((value, i) =>
+    '<span>' + thresholds[i] + '–' + thresholds[i + 1] + '%</span><progress max="' + max +
+    '" aria-label="覆盖度区间 ' + thresholds[i] + ' 到 ' + thresholds[i + 1] + '%" value="' + value +
+    '"></progress><span>' + num(value) + '</span>').join('') + '</div>';
+}
+
+function sceneDetails(zone, methods) {
+  return table(['过境日期', '方法', '有效 ha', '缺测 ha', '低覆盖 ha', 'P10 %', 'P50 %', 'P90 %', '均值 %'],
+    zone.observations.flatMap(scene => Object.entries(scene.methods).map(([method, m]) =>
+      [scene.date, methods[method] || 'NDVI 仅原始清晰像元', num(m.valid_ha), num(m.missing_ha),
+        num(m.low_cover_ha), num(m.p10), num(m.p50), num(m.p90), num(m.mean)])));
+}
+
+function qualityDetails(zone) {
+  return table(['过境日期', '来源不可用 ha', '观测角度未解 ha', '反射率域外 ha', '角度域外 ha',
+    '模型极端值 ha', '边界外／无源 ha'], zone.observations.map(scene => {
+    const q = scene.quality_ha;
+    return [scene.date, num(q.source_unusable), num(q.geometry_unresolved), num(q.outside_reflectance_domain),
+      num(q.outside_angle_domain), num(q.extreme_output_rejected), num(scene.outside_source_ha)];
+  }));
+}
+
+function phenologyDetails(zone) {
+  const labels = {spring:'春末', summer:'盛夏', autumn:'秋季'};
+  return table(['序列', '日期', '固定足迹 ha', '均值 %', 'P10 %', 'P50 %', 'P90 %'],
+    [...Object.entries(zone.phenology.by_season).map(([key, v]) => [labels[key], v]),
+      ...Object.entries(zone.phenology).filter(([k]) => /^\d{4}$/.test(k))]
+      .flatMap(([name, v]) => v.series.map(row => [name, row.date, num(v.common_ha),
+        num(row.mean), num(row.p10), num(row.p50), num(row.p90)])));
+}
+
+function layersDetails(zone) {
+  return '<p class="remote-note">相对坡位来自约 150 m 邻域的相对高程。2018 年土样调查行按论文给出的坐标包络叠置，表示历史区域背景。</p>' +
+    table(['分层维度', '层', '范围 ha', '两期共同 ha', '覆盖变化 pp', '增加 ha', '损失 ha', '地形校正与端点差 pp'],
+    zone.strata.map(s => [s.dimension, s.label, num(s.scope_ha), num(s.snap.common_ha), num(s.snap.delta.mean),
+      num(s.snap.gain_ha), num(s.snap.loss_ha), num(s.topographic_difference?.mean_pp)]));
+}
+
+function landsatDetails(zone) {
+  const rows = zone.cross_sensor_clcd?.flatMap(item => item.class_agreement.map(row =>
+    [item.year, item.sentinel_date, item.scope_pixels, item.comparable_pixels, row.label,
+      percent(row.precision == null ? null : row.precision * 100),
+      percent(row.recall == null ? null : row.recall * 100)]));
+  return '<p class="remote-note">把 SNAP 聚合到 CLCD 原生 30 m，要求每个比较像元至少 80% 有效。对照 CLCD 林灌草与裸地／建成类，30% 盖度作代理阈值。查准和查全表示两种产品的一致性。</p>' +
+    (rows ? table(['CLCD 年份', 'Sentinel 日期', '范围像元', '参与比较', '对照类', '一致性查准', '一致性查全'], rows) : '当前包缺少 CLCD 裁片。');
+}
+
+function referencesView(reference) {
+  const sources = Object.values(reference.sources || {}).map(source =>
+    '<li>' + esc(source.use) + ' <a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' +
+    esc(source.title) + '</a>' + (source.attribution ? '<br><small>' + esc(source.attribution) + '</small>' : '') + '</li>');
+  const search = (reference.local_reference_search || []).map(source =>
+    '<li>' + esc(source.finding) + ' <a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' +
+    esc(source.title) + '</a></li>');
+  return '<ul>' + sources.concat(search).join('') + '</ul>';
+}
+
+function remaining(zone) {
+  const p = zone.persistence;
+  const directions = Object.entries({gain:'增绿候选', loss:'减绿候选'});
+  const rows = directions.map(([key, name]) => {
+    const x = p[key];
+    return [name, num(x.summer_candidate_ha), num(x.three_season_observed_ha),
+      num(x.three_season_unknown_ha), num(x.all_three_retained_ha),
+      percent(x.all_three_retention_pct)];
+  });
+  const future = directions.flatMap(([key, name]) => p[key].future_summer.map(x =>
+    [name, x.date, num(x.observed_ha), num(x.unknown_ha), num(x.retained_ha), percent(x.retention_pct)]));
+  return '<p class="remote-note">以 2021 与 2025 盛夏变化达到 ±10 个百分点的同一批像元为起点。三季保持的分母是这批像元中三季同地可观测的面积。</p>' +
+    table(['起始类型', '盛夏候选 ha', '三季可核 ha', '三季缺测 ha', '三季同向 ha', '保持率'], rows) +
+    (future.length ? table(['起始类型', '后续同季', '可核 ha', '缺测 ha', '仍保持 ha', '保持率'], future) : '');
+}
+
+function compareDetails(pair, methods) {
+  return table(['方法', '共同 ha', '前均值 %', '后均值 %', '变化 pp', '变化 P10/P50/P90 pp', '增加 ha', '损失 ha'],
+    Object.entries(pair.methods).map(([key, x]) => [methods[key] || key, num(x.common_ha), num(x.before.mean),
+      num(x.after.mean), num(x.delta.mean), [x.delta.p10, x.delta.p50, x.delta.p90].map(v => num(v)).join(' / '),
+      num(x.gain_ha), num(x.loss_ha)]));
+}
+
+function differenceDetails(pair, methods) {
+  const names = {snap_vs_ndvi:[methods.snap, methods.ndvi],
+    terrain_vs_ndvi:[methods.terrain_ndvi, methods.ndvi], terrain_vs_snap:[methods.terrain_ndvi, methods.snap]};
+  return '<p class="remote-note">地形 C 校正使用 DSM、过境太阳角和 WorldCover 地类分别拟合红光、近红外修正系数。照明与拟合支持充分的像元才参与，未获得稳定正向拟合的波段沿用原值。精度评判以独立参考为依据。</p>' +
+    table(['方法对照', '双方共同 ha', '变化差均值 pp', '变化绝对差均值 pp', '变化差 RMSE pp', '增损分类分歧 ha'],
+      Object.entries(pair.method_difference).map(([key, d]) => [names[key].join(' 对 '), num(d.common_ha),
+        num(d.mean_pp), num(d.mae_pp), num(d.rmse_pp), num(d.disagreement_ha)]));
+}
+
+function csvDownload(rows, name) {
+  const fields = Object.keys(rows[0]);
+  const safe = value => '"' + String(value ?? '').replaceAll('"', '""') + '"';
+  const payload = '\ufeff' + [fields.join(','), ...rows.map(row => fields.map(field => safe(row[field])).join(','))].join('\r\n');
+  const url = URL.createObjectURL(new Blob([payload], {type:'text/csv;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function validationView(result, methods) {
+  const accuracy = result.change_accuracy.map(row => [row.label,
+    percent(row.precision == null ? null : row.precision * 100), percent(row.recall == null ? null : row.recall * 100)]);
+  const errors = Object.entries(result.cover_errors).flatMap(([key, rows]) => rows.map(row => [
+    methods[key], row.stratum, row.n, row.n_spatial_blocks, num(row.bias_pp), num(row.mae_pp), num(row.rmse_pp),
+    row.interval95_pp ? ['bias','mae','rmse'].map(k => row.interval95_pp[k].map(v => num(v)).join('–')).join(' / ') : '—',
+  ]));
+  const matched = Object.values(result.matched_method_errors || {}).flatMap(pair => {
+    const label = Object.keys(pair).map(key => methods[key]).join(' 对 ');
+    return Object.entries(pair).map(([key, row]) => [
+      label, methods[key], row.n, num(row.bias_pp), num(row.mae_pp), num(row.rmse_pp)]);
+  });
+  return '<p>' + esc(result.status) + ' · 纳入 ' + result.matched_samples + '，排除 ' + result.excluded.length + '。</p>' +
+    table(['方法', '层', '匹配观测', '空间块', '偏差 pp', 'MAE pp', 'RMSE pp', '95% 区间（同序）'], errors) +
+    '<p class="remote-note">' + esc(result.interval_method) + '</p>' +
+    detail('同一批独立参考上的方法误差', table(['比较', '方法', '共同配对', '偏差 pp', 'MAE pp', 'RMSE pp'], matched)) +
+    table(['变化类别', '样本查准', '样本查全'], accuracy) +
+    (result.change_area_estimate ? table(['变化类别', '图上面积 ha', '误分类改正 ha', '95% 区间 ha'],
+      result.change_area_estimate.area.map(x => [x.class, num(x.mapped_ha), num(x.adjusted_ha),
+        x.interval95_ha ? x.interval95_ha.map(v => num(v)).join('–') : '—'])) :
+      '<p class="remote-note">回收同一抽样计划的全部双期样本后，可估算共同观测范围内的误分类改正面积。</p>') +
+    (result.excluded.length ? detail('排除明细', table(['CSV 行', '样本 ID', '原因'],
+      result.excluded.map(row => [row.row, row.sample_id, row.reason]))) : '');
+}
+
+export async function mountRemote(view, api, isCurrent = () => true) {
+  view.innerHTML = '<p role="status">正在读取西露天矿原生遥感产品…</p>';
+  let study;
+  let units;
+  try {
+    [study, units] = await Promise.all([api(endpoint + 'summary'),
+      api('/api/pro/field/summary')]);
+  } catch (error) {
+    if (isCurrent()) view.textContent = error.message;
+    return;
+  }
+  if (!isCurrent()) return;
+  view.innerHTML = styles + `<section class="remote23">
+    <header><h2>地表绿量与变化</h2><p class="remote-note">按同一地面足迹比较原生 10 m 覆盖度，核对缺测、增损、物候和方法差异。</p></header>
+    <fieldset><legend>评估范围</legend><div class="remote-tools">
+      <label>参考分区或已登记监测边界<select data-r="zone"></select></label>
+      <label>上传评估边界<input type="file" accept=".geojson,.json" data-r="geometry"></label>
+      <button data-r="upload" type="button">计算 GeoJSON</button></div><p data-r="notice" role="status"></p>
+    </fieldset>
+    <section data-r="result"></section>
+    <fieldset data-r="verification"><legend>独立参考核验</legend>
+      <p class="remote-note">随包同期现场或正射有效样本 ${study.reference.independent_pairs} 个。上传参考应覆盖完整的 10 m 像元足迹，使用有日期及来源的现场测量或高分同期正射判读。</p>
+      <div class="remote-tools"><label>每个变化层抽取数<input type="number" min="2" max="200" value="24" data-r="size"></label>
+      <label>随机种子<input type="number" min="0" max="4294967295" value="20261208" data-r="seed"></label>
+      <button type="button" data-r="plan">下载分层抽样 CSV</button>
+      <label>实测或正射判读 CSV<input type="file" accept=".csv" data-r="csv"></label>
+      <label><span><input type="checkbox" data-r="designed"> 样本来自上方抽样计划</span></label>
+      <button type="button" data-r="verify">匹配并保存误差</button></div>
+      <p class="remote-note" data-r="verify-window"></p>
+      <p class="remote-note">双期记录填写 before_pct、after_pct 和实测日期。单期可填写 date、cover_pct、longitude、latitude。reference_kind 填 field 或 orthophoto，reference_source 填档案、影像或测量单号。</p>
+      <div data-r="validation" aria-live="polite"></div>
+    </fieldset>
+    <details data-r="phenology"><summary>多季宽类别图与本地物候对照</summary><section data-r="phenology-body"></section></details>
+    ${detail('外部参照资料与获取记录', referencesView(study.reference))}
+  </section>`;
+  const at = name => view.querySelector('[data-r="' + name + '"]');
+  at('phenology').addEventListener('toggle', () => {
+    if (at('phenology').open && !at('phenology-body').childElementCount) {
+      mountPhenology(at('phenology-body'), api, isCurrent);
+    }
+  });
+  let upload = null;
+  let uploaded = [];
+  let zone;
+  let currentRequest = {};
+  let verificationPair = study.default_pair_id;
+  let selectionToken = 0;
+  let mapToken = 0;
+  const design = study.zones.map(item => [item.id, item.name]);
+  const plots = (units.units || []).filter(item => item.geometry).map(item =>
+    ['unit:' + (item.id || item.unit_id), '监测边界 · ' + item.name]);
+  const sourceNames = Object.fromEntries((units.sources || []).map(item => [item.id, item.title]));
+  at('zone').innerHTML = options([...design, ...plots]);
+  at('zone').value = design.find(row => row[0] === 'south-w500-e3000')?.[0] || design[0][0];
+
+  async function renderMap(pair, layer) {
+    const token = ++mapToken;
+    const parameters = {...currentRequest, pair_id:pair.id};
+    at('map-status').textContent = '正在读取选定栅格…';
+    try {
+      const data = parameters.geojson ? await api(endpoint + 'map', parameters) :
+        await api(endpoint + 'map?' + query(parameters));
+      if (isCurrent() && token === mapToken) {
+        drawMap(at('map'), data, layer);
+        at('map-status').textContent = data.width ? '' : '此范围内没有归档像元中心。';
+      }
+    } catch (error) {
+      if (isCurrent() && token === mapToken) at('map-status').textContent = error.message;
+    }
+  }
+
+  function render() {
+    const saved = zone.validation;
+    at('validation').innerHTML = saved ? '<p>最近归档 ' + esc(saved.created.slice(0, 10)) +
+      ' · ' + saved.matched_samples + ' 个配对 · 过境日期 ' + esc(saved.matched_dates.join('、')) +
+      ' <button data-r="history" type="button">打开核验记录</button></p>' : '';
+    if (saved) at('history').onclick = async () => {
+      try {
+        const data = currentRequest.geojson ? await api(endpoint + 'validation', currentRequest) :
+          await api(endpoint + 'validation?' + query(currentRequest));
+        if (isCurrent() && data.runs[0]) at('validation').innerHTML = validationView(data.runs[0], study.methods);
+      } catch (error) {
+        if (isCurrent()) at('validation').textContent = error.message;
+      }
+    };
+    at('verification').disabled = !zone.comparisons?.length || !zone.scope_ha;
+    if (!zone.comparisons.length) {
+      at('result').innerHTML = '<h3>' + esc(zone.name) + '</h3><p>' + esc(zone.status) + '</p>';
+      return;
+    }
+    at('result').innerHTML = '<h3>' + esc(zone.name) + '</h3><p class="remote-note">' +
+      esc(zone.scope_type) + (sourceNames[zone.source_id] ? ' · 边界来源 ' + esc(sourceNames[zone.source_id]) : '') +
+      ' · 水平投影几何 ' + area(zone.projected_geometry_ha) + ' · 归档网格内像元中心计 ' +
+      area(zone.scope_ha) + ' · 归档网格外几何 ' + area(zone.outside_archive_geometry_ha) +
+      '</p><div class="remote-tools"><label>时间对照<select data-r="pair">' +
+      options(zone.comparisons.map(item => [item.id, item.label])) +
+      '</select></label><label>自选基期<select data-r="before">' +
+      options(study.scenes.map(item => [item.date, item.date])) + '</select></label>' +
+      '<label>自选评估期<select data-r="after">' + options(study.scenes.map(item => [item.date, item.date])) +
+      '</select></label><button data-r="custom" type="button">计算两景</button></div><div data-r="pair-result"></div>' +
+      detail('逐景覆盖分布', sceneDetails(zone, study.methods)) +
+      detail('原生影像质量与缺测', qualityDetails(zone)) +
+      detail('年度与物候序列的固定共同足迹', phenologyDetails(zone)) +
+      detail('坡度、坡向、坡位与地类背景', layersDetails(zone)) +
+      detail('跨季与后续同季保持', remaining(zone)) +
+      detail('Landsat 年度地类跨源对照', landsatDetails(zone));
+    const drawPair = pair => {
+      const x = pair.methods.snap;
+      const paired = pair.before_dates.length === 1 && pair.after_dates.length === 1 ? pair : zone.comparisons[0];
+      verificationPair = paired.id;
+      at('verify-window').textContent = '双期抽样与误差采用 ' + paired.before_dates[0] + ' 和 ' + paired.after_dates[0] +
+        ' 的共同足迹。独立参考采集日期与卫星过境最多相差 3 日。';
+      const last = zone.observations.find(s => s.date === pair.after_dates.at(-1))?.methods.snap;
+      at('pair-result').innerHTML = '<p class="remote-note">前期 ' + esc(pair.before_dates.join('、')) +
+        ' · 后期 ' + esc(pair.after_dates.join('、')) + ' · 固定足迹日期 ' +
+        esc(pair.footprint_dates.slice().sort().join('、')) + '</p><div class="remote-metrics">' +
+        metric('共同面积', area(x.common_ha)) + metric('缺测面积', area(x.missing_ha)) +
+        metric('平均变化', pp(x.delta.mean)) + metric('增加 ≥10 pp', area(x.gain_ha)) +
+        metric('损失 ≤−10 pp', area(x.loss_ha)) + metric('稳定', area(x.stable_ha)) +
+        '</div><div class="remote-grid"><section><label>地图图层<select data-r="layer">' +
+        options([['change','增损与缺测'],['before','前期覆盖度'],['after','后期覆盖度']]) +
+        '</select></label><canvas data-r="map" width="640" height="335" aria-label="选定范围的 SNAP FCOVER 增损和缺测栅格"></canvas>' +
+        '<p class="remote-note" data-r="map-status" role="status"></p>' +
+        '<div class="remote-legend" data-r="legend"></div></section><section><h3>' +
+        esc(pair.after_dates.at(-1)) + ' 覆盖度分布（ha）</h3>' +
+        histogram(last, study.thresholds.histogram_cutpoints_pct) +
+        '<p>逐景低覆盖 ' + area(last?.low_cover_ha) + '，逐景缺测 ' + area(last?.missing_ha) +
+        '。</p><p>共同足迹低覆盖面积 ' + area(x.before_low_cover_ha) + ' → ' + area(x.after_low_cover_ha) +
+        '。</p><p>共同范围内估算的绿色投影面积共增加 ' + area(x.gain_cover_ha) +
+        '、损失 ' + area(x.loss_cover_ha) + '，净变化 ' + area(x.net_cover_ha) + '。</p></section></div>' +
+        detail('覆盖模型与两期分布', compareDetails(pair, study.methods)) +
+        detail('同足迹方法差异与地形校正', differenceDetails(pair, study.methods));
+      const showLayer = () => {
+        const layer = at('layer').value;
+        const legend = layer === 'change' ?
+          ['缺测', '增加', '损失', '稳定'].map((name, i) => [name, 'rgb(' + mapColors[i].slice(0, 3).join(',') + ')']) :
+          [['缺测','#74808a'],['0%','#ae7e4d'],['100%','#36c96c']];
+        at('legend').innerHTML = legend.map(([name, color]) => '<span><i style="background:' + color +
+          '"></i>' + name + '</span>').join('');
+        renderMap(pair, layer);
+      };
+      at('layer').onchange = showLayer;
+      showLayer();
+    };
+    at('before').value = zone.comparisons[0].before_dates[0];
+    at('after').value = zone.comparisons[0].after_dates[0];
+    at('custom').onclick = async () => {
+      const expected = selectionToken;
+      try {
+        const pair_id = 'custom:' + at('before').value + ':' + at('after').value;
+        const params = {...currentRequest, pair_id};
+        const pair = params.geojson ? await api(endpoint + 'comparison', params) :
+          await api(endpoint + 'comparison?' + query(params));
+        if (isCurrent() && expected === selectionToken) drawPair(pair);
+      } catch (error) {
+        if (isCurrent()) at('notice').textContent = error.message;
+      }
+    };
+    at('pair').onchange = () => drawPair(zone.comparisons.find(item => item.id === at('pair').value));
+    at('pair').onchange();
+  }
+
+  async function select() {
+    const token = ++selectionToken;
+    ++mapToken;
+    at('notice').textContent = '';
+    const id = at('zone').value;
+    const prefix = id.split(':')[0];
+    try {
+      if (prefix === 'upload') {
+        const featureIndex = Number(id.split(':')[1]);
+        zone = uploaded[featureIndex];
+        currentRequest = {geojson:upload, feature_index:featureIndex};
+      } else if (prefix === 'unit') {
+        currentRequest = {unit_id:id.slice(5)};
+        const data = await api(endpoint + 'summary?' + query(currentRequest));
+        if (!isCurrent() || token !== selectionToken) return;
+        zone = data.zones[0];
+      } else {
+        currentRequest = {zone_id:id};
+        zone = study.zones.find(item => item.id === id);
+      }
+      render();
+    } catch (error) {
+      if (isCurrent() && token === selectionToken) at('notice').textContent = error.message;
+    }
+  }
+
+  at('zone').onchange = select;
+  at('upload').onclick = async () => {
+    try {
+      const file = at('geometry').files[0];
+      if (!file) throw Error('请选择 GeoJSON 边界文件。');
+      const geojson = JSON.parse(await file.text());
+      const data = await api(endpoint + 'analyze', {geojson});
+      if (!isCurrent()) return;
+      upload = geojson;
+      uploaded = data.zones;
+      at('zone').innerHTML = options([...design, ...plots, ...uploaded.map((item, i) => ['upload:' + i, '上传 · ' + item.name])]);
+      at('zone').value = 'upload:0';
+      await select();
+    } catch (error) {
+      if (isCurrent()) at('notice').textContent = error.message;
+    }
+  };
+  const planSettings = () => ({...currentRequest, pair_id:verificationPair,
+    per_stratum:Number(at('size').value), seed:Number(at('seed').value)});
+  at('plan').onclick = async () => {
+    try {
+      const data = await api(endpoint + 'sampling', planSettings());
+      if (!isCurrent()) return;
+      if (!data.rows.length) throw Error('当前两期没有共同有效像元。');
+      csvDownload(data.rows, '西露天矿-' + zone.id + '-' + data.pair_id.replaceAll(':', '-') + '-分层抽样.csv');
+      at('validation').textContent = '抽中 ' + data.rows.length + ' 个像元。可抽样面积 ' +
+        area(data.population_ha) + '，共同足迹外 ' + area(data.unobserved_ha) + '。';
+    } catch (error) {
+      if (isCurrent()) at('validation').textContent = error.message;
+    }
+  };
+  at('verify').onclick = async () => {
+    try {
+      const file = at('csv').files[0];
+      if (!file) throw Error('请选择已填写的 UTF-8 样本 CSV。');
+      const expected = selectionToken;
+      const data = await api(endpoint + 'validate', {...planSettings(), samples_csv:await file.text(),
+        use_sampling_plan:at('designed').checked});
+      if (isCurrent() && expected === selectionToken) at('validation').innerHTML = validationView(data, study.methods);
+    } catch (error) {
+      if (isCurrent()) at('validation').textContent = error.message;
+    }
+  };
+  await select();
+}

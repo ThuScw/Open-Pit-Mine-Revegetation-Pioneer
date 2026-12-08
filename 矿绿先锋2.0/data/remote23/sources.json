@@ -1,0 +1,65 @@
+{
+  "sources": {
+    "clcd": {
+      "title": "中国 30 m 年度土地覆盖数据集（CLCD）",
+      "provider": "武汉大学 Jie Yang、Xin Huang",
+      "version": "1.0.5",
+      "years": [2021, 2025],
+      "url": "https://doi.org/10.5281/zenodo.18180184",
+      "license": "CC BY 4.0",
+      "sha256": {
+        "clcd2021.tif": "d75854c3ac122f3f344266183b9f1598e228e22d926d2cd774eab2756964975a",
+        "clcd2025.tif": "a6d05a5831b4b61e4262319c37c873ef76ecd18b3245a734e46867ea4852fd0a"
+      },
+      "use": "从公开云优化 GeoTIFF 裁出本地原生 30 m 网格。Landsat 年度分类用作跨传感器对照，空间支持、时间窗口和植被类别均与单景盖度有别。"
+    },
+    "terrain": {
+      "title": "Copernicus DEM GLO-30",
+      "url": "https://doi.org/10.5270/ESA-c5d3d65",
+      "sha256": {
+        "dsm.tif": "46e7eafadef8b8d19020bbe9f2f045640801772a3e0f9cb6b697ae32f3db5c1e"
+      },
+      "use": "裁取西露天矿部分，按约 30 m 网格求斜率、坡向与约 150 m 邻域相对高程。地表模型基于 2011–2015 年获取数据，矿坑中后续开挖和回填会改变地形。",
+      "attribution": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
+    },
+    "landcover_background": {
+      "title": "ESA WorldCover 2021 v200",
+      "url": "https://esa-worldcover.org/en/data-access",
+      "license": "CC BY 4.0",
+      "use": "历史地类分层；2021 年图共享 Sentinel 输入。"
+    },
+    "substrate_background": {
+      "title": "《抚顺西露天矿区土壤重金属污染及潜在风险评价》",
+      "url": "https://xuebao.neu.edu.cn/natural/article/html/2020-4-568.htm#1",
+      "date": "2018-10",
+      "use": "研究第 1.1 节列出三个采样区的坐标范围及材料。用坐标包络与评估范围叠置以寻找局部历史背景，坐标基准未明示，叠置暂按 WGS84。",
+      "boxes": [
+        {"id": "SNER", "name": "南帮千台山 · 矸石风化土", "bounds": [123.8751, 41.8325, 123.8818, 41.8333]},
+        {"id": "NAER", "name": "北帮中部 · 砂质黏土与人工填土", "bounds": [123.8615, 41.8488, 123.8786, 41.8507]},
+        {"id": "WAER", "name": "西端帮地上 · 客土与混杂风化土", "bounds": [123.8495, 41.8392, 123.8517, 41.8442]}
+      ]
+    }
+  },
+  "local_reference_search": [
+    {
+      "title": "西露天矿、林业处及矿产勘察院 2024 年航测与现场踏勘",
+      "url": "https://fsmg.com.cn/ins.asp?i=4067&s=15",
+      "finding": "矿方报道确认已开展航测，报道未提供 DOI、可地理配准的正射影像或样方数据下载项。"
+    },
+    {
+      "title": "Geo-Wiki 独立土地覆盖判读",
+      "url": "https://doi.org/10.5281/zenodo.14871659",
+      "finding": "公开样本对齐 2015 年，不能作为本次双期同期标签。"
+    },
+    {
+      "title": "OpenAerialMap 公开航片目录",
+      "url": "https://imagery.hotosm.org/",
+      "finding": "按西露天矿包络范围请求目录 API 超时，未获取可用且附许可的同期正射图。"
+    },
+    {
+      "title": "巴西国家空间研究院 CBERS-4A WPM 公开目录",
+      "url": "https://data.inpe.br/docs/stac/",
+      "finding": "INPE STAC 搜索 WPM 二级和全色融合两个产品，西露天矿包络和 2021 年 5 月至 2026 年 8 月的组合条件返回 0 景。"
+    }
+  ]
+}

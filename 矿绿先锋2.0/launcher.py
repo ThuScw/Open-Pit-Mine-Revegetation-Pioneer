@@ -3,6 +3,7 @@ import argparse,hashlib,json,os,signal,socket,subprocess,sys,time,urllib.request
 import secrets
 from urllib.error import HTTPError
 from pathlib import Path
+from version import VERSION
 
 ROOT=Path(__file__).resolve().parent
 OPENER=urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -21,13 +22,13 @@ def start(state,preferred,no_browser):
  saved=json.loads(record.read_text(encoding='utf-8')) if record.exists() else {}
  port=saved.get('port',preferred)
  running=snapshot(port)
- if own(running,state) and running.get('version')!='2.1.0' and record.exists():
+ if own(running,state) and running.get('version')!=VERSION and record.exists():
   stop(state)
   running={}
- if not own(running,state) or running.get('version')!='2.1.0':
+ if not own(running,state) or running.get('version')!=VERSION:
   for port in range(preferred,preferred+40):
    candidate=snapshot(port)
-   if own(candidate,state) and candidate.get('version')=='2.1.0':break
+   if own(candidate,state) and candidate.get('version')==VERSION:break
    probe=socket.socket()
    try:
     probe.bind(('127.0.0.1',port))
@@ -47,7 +48,7 @@ def start(state,preferred,no_browser):
    if own(snapshot(port),state):break
    if p.poll() is not None:raise RuntimeError('服务启动失败，请查看 '+str(state/'server_error.log'))
   else:raise RuntimeError('没有可用的本机端口，请关闭重复启动的程序后重试。')
- url=f'http://127.0.0.1:{port}/'+('?demo=1#xilutian' if state.name=='state_presentation' else '#xilutian')
+ url=f'http://127.0.0.1:{port}/'+('?demo=1#brief' if state.name=='state_presentation' else '#brief')
  (state/'当前访问地址.txt').write_text(url,encoding='utf-8')
  print('矿绿先锋已启动：'+url)
  if not no_browser:webbrowser.open(url)

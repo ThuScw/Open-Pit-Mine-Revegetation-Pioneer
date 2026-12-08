@@ -78,12 +78,18 @@ def reference_match(plot, other, as_of):
     kind = (plot.get("vegetation") or "").strip()
     if not kind or kind in ("待登记","未知","待确认") or kind != (other.get("vegetation") or "").strip():
         return False
-    if plot.get("stage") in (None,"unknown") or plot["stage"] != other.get("stage"):
+    # Compare documented establishment dates. Archived assessments can still replay
+    # their historical protocol, using two records collected under that protocol.
+    if any("vegetation_stage" in p or "established_on" in p for p in (plot, other)):
+        stage, onset = "vegetation_stage", "established_on"
+    else:
+        stage, onset = "stage", "start_date"
+    if plot.get(stage) in (None, "unknown") or plot[stage] != other.get(stage):
         return False
-    if not plot.get("start_date") or not other.get("start_date"):
+    if not all(p.get(onset) for p in (plot, other)):
         return False
     day = date.fromisoformat(as_of)
-    ages = [(day - date.fromisoformat(p["start_date"])).days for p in (plot,other)]
+    ages = [(day - date.fromisoformat(p[onset])).days for p in (plot, other)]
     return min(ages) >= 0 and abs(ages[0] - ages[1]) <= 365
 
 
@@ -102,5 +108,5 @@ def peer_comparison(rows, peers):
     return {"status":"matched" if matched else "insufficient", "peers":matched,
             "scene_id":last["scene_id"], "reference_ndvi":baseline,
             "delta_ndvi":last["ndvi"] - baseline if baseline is not None else None,
-            "reason":"同一过境，工程类型、阶段和修复年限相近" if matched else
-                     "暂无同一过境且植被类型、阶段、修复年限可比的工程地块"}
+            "reason":"同一过境，植被类型、阶段和记录年限相近" if matched else
+                     "暂无同一过境且植被类型、阶段与记录年限可比的监测地块"}

@@ -1,0 +1,30 @@
+.pro-page .top-actions label,.pro-page #export{display:none}
+.pro-page main,.pro-page #view,.brief-shell,.brief-controls>*{min-width:0}
+@media(min-width:761px){.sidebar nav{left:0;right:0;width:100%;transform:none;justify-content:safe center;overflow-x:auto;scrollbar-width:thin}.sidebar nav button{flex:none;padding-inline:clamp(7px,.9vw,18px)}}
+.brief-shell{max-width:1450px;margin:auto}
+.brief-intro,.brief-controls,.brief-links{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brief-intro{justify-content:space-between;margin-bottom:15px}
+.brief-intro h1,.brief-intro p{margin:4px 0}
+.brief-intro p{color:#bbced6}
+.brief-controls{padding:14px 16px;background:#162931;border:1px solid #34505a;border-radius:6px;align-items:flex-end;margin-bottom:15px}
+.brief-controls label{display:grid;gap:5px;font-size:13px;color:#e0ece8}
+.brief-controls select{padding:6px;max-width:33vw;background:#193641;color:#f2faf8}
+.brief-controls a{font-size:14px;color:#a8e8c5;text-decoration:underline;padding:5px}
+.brief-controls a:not([href]){visibility:hidden}
+.brief-paper{box-sizing:border-box;width:100%;max-width:1460px;margin:0 auto;padding:clamp(18px,3.1vw,48px);color:#202d29;background:#fcfcf8;font:15px/1.65 "Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+.brief-paper header{border-bottom:2px solid #2a5543;padding-bottom:14px}
+.brief-paper .brief-authority{color:#466257;font-size:13px;letter-spacing:.08em}
+.brief-paper h1{font:600 clamp(22px,3vw,34px)/1.3 "Microsoft YaHei",sans-serif;color:#183b30;margin:.25em 0}
+.brief-paper h2{font-size:19px;color:#244c3a;margin:1.6em 0 .5em}
+.brief-paper p{margin:9px 0;color:#374a40}
+.brief-paper a{color:#155542;text-decoration:underline}
+.brief-paper .table-wrap{overflow:auto;max-width:100%}
+.brief-paper table{width:100%;border-collapse:collapse;font-size:13px;background:transparent}
+.brief-paper th,.brief-paper td{background:transparent;border:0;border-bottom:1px solid #c8d1c8;text-align:left;padding:6px 8px;color:#233b2d;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+.brief-paper thead th{background:#e5ece3;font-weight:600}
+.brief-paper svg{width:100%;max-height:340px;display:block;background:#f6f6ef;border:1px solid #d8dfd6}
+.brief-paper svg text{font:13px sans-serif;fill:#34473a}
+.brief-legend i{display:inline-block;width:12px;height:12px;vertical-align:middle}
+.key-gain{background:#16794e}.key-loss{background:#b45437}.key-edge{border:1px solid #405648;background:#f1eee6}.key-core{background:#d7e5dc}.key-missing{background:repeating-linear-gradient(135deg,#f6f6ef 0 2px,#79848e 2px 3px)}
+@media(max-width:760px){.brief-controls select{width:100%;max-width:100%}.brief-controls{display:grid;grid-template-columns:minmax(0,1fr)}.brief-shell{width:100%}.brief-paper{padding:14px}.brief-paper table{min-width:570px}.brief-paper p{overflow-wrap:anywhere}}
+@media print{@page{size:A4 landscape;margin:12mm}body{margin:0}.sidebar,.topbar,.brief-intro,.brief-controls,footer,.demo-banner{display:none!important}body main{margin:0;padding:0}.brief-paper{max-width:none;padding:0;font-size:10pt;print-color-adjust:exact}.brief-paper table{font-size:8.5pt}.brief-paper h2{break-after:avoid}.brief-paper tr,.brief-paper svg{break-inside:avoid}.brief-paper .table-wrap{overflow:visible}}

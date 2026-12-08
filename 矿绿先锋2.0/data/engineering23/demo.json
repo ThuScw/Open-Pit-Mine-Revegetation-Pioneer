@@ -1,0 +1,743 @@
+{
+  "sources": [
+    {
+      "id": "demo-approval",
+      "title": "演示文件：西端帮样例施工设计和计量规则",
+      "issuer": "演示建设单位",
+      "kind": "approval",
+      "date": "2024-09-01",
+      "locator": "演示工作区批准设计示例",
+      "document_version": "演示初版",
+      "scope": "合成演示小班与目标"
+    },
+    {
+      "id": "demo-change",
+      "title": "演示文件：道路及局部补植范围变更",
+      "issuer": "演示建设单位",
+      "kind": "change",
+      "date": "2024-10-02",
+      "locator": "演示变更第01号",
+      "document_version": "演示变更01",
+      "scope": "合成演示小班A"
+    },
+    {
+      "id": "demo-built",
+      "title": "演示文件：竣工测量及种植记录",
+      "issuer": "演示施工单位",
+      "kind": "as_built",
+      "date": "2024-12-05",
+      "locator": "演示竣工表第1页",
+      "document_version": "演示竣工01",
+      "scope": "合成演示小班A、B"
+    },
+    {
+      "id": "demo-signed",
+      "title": "演示文件：计量签字单",
+      "issuer": "演示验收组",
+      "kind": "signature",
+      "date": "2024-12-14",
+      "locator": "演示签认表第1页",
+      "document_version": "演示签认01",
+      "scope": "合成演示小班A"
+    },
+    {
+      "id": "demo-field",
+      "title": "演示文件：样方复核与参照调查表",
+      "issuer": "演示管护队",
+      "kind": "field",
+      "date": "2025-07-21",
+      "locator": "演示样方表第1—3条",
+      "document_version": "演示调查01",
+      "scope": "合成演示样方"
+    }
+  ],
+  "phases": [
+    {
+      "id": "demo-phase",
+      "name": "合成演示期次",
+      "status": "documented",
+      "start_date": "2024-09-01",
+      "end_date": "2024-12-05",
+      "owner": "演示建设单位",
+      "maintenance_due": "2027-12-05",
+      "source_id": "demo-approval"
+    }
+  ],
+  "units": [
+    {
+      "id": "demo-a",
+      "name": "演示小班 A · 新植和抚育",
+      "phase_id": "demo-phase",
+      "zone_id": "west-28-5",
+      "geometry_stage": "as_built",
+      "source_id": "demo-built",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.861,
+              41.842
+            ],
+            [
+              123.862,
+              41.842
+            ],
+            [
+              123.862,
+              41.843
+            ],
+            [
+              123.861,
+              41.843
+            ],
+            [
+              123.861,
+              41.842
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "id": "demo-b",
+      "name": "演示小班 B · 抚育",
+      "phase_id": "demo-phase",
+      "zone_id": "west-28-5",
+      "geometry_stage": "as_built",
+      "source_id": "demo-built",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.8617,
+              41.842
+            ],
+            [
+              123.8623,
+              41.842
+            ],
+            [
+              123.8623,
+              41.843
+            ],
+            [
+              123.8617,
+              41.843
+            ],
+            [
+              123.8617,
+              41.842
+            ]
+          ]
+        ]
+      }
+    }
+  ],
+  "measurements": [
+    {
+      "id": "demo-tree-ha",
+      "unit_id": "demo-a",
+      "phase_id": "demo-phase",
+      "zone_id": "west-28-5",
+      "measure": "planting",
+      "unit": "ha",
+      "denominator": "同一期次批准小班新植净范围，扣除道路用地",
+      "planned_quantity": 0.91,
+      "actual_quantity": 0.82,
+      "signed_quantity": 0.8,
+      "planned_source_id": "demo-approval",
+      "actual_source_id": "demo-built",
+      "signed_source_id": "demo-signed",
+      "planned_geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.861,
+              41.842
+            ],
+            [
+              123.862,
+              41.842
+            ],
+            [
+              123.862,
+              41.843
+            ],
+            [
+              123.861,
+              41.843
+            ],
+            [
+              123.861,
+              41.842
+            ]
+          ]
+        ]
+      },
+      "actual_geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.861,
+              41.842
+            ],
+            [
+              123.8619,
+              41.842
+            ],
+            [
+              123.8619,
+              41.843
+            ],
+            [
+              123.861,
+              41.843
+            ],
+            [
+              123.861,
+              41.842
+            ]
+          ]
+        ]
+      },
+      "signed_geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.861,
+              41.842
+            ],
+            [
+              123.86185,
+              41.842
+            ],
+            [
+              123.86185,
+              41.843
+            ],
+            [
+              123.861,
+              41.843
+            ],
+            [
+              123.861,
+              41.842
+            ]
+          ]
+        ]
+      },
+      "changes": [
+        {
+          "source_id": "demo-change",
+          "delta": -0.04,
+          "reason": "调整坡面上缘",
+          "effective_geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  123.861,
+                  41.842
+                ],
+                [
+                  123.86195,
+                  41.842
+                ],
+                [
+                  123.86195,
+                  41.843
+                ],
+                [
+                  123.861,
+                  41.843
+                ],
+                [
+                  123.861,
+                  41.842
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "exclusions": [
+        {
+          "source_id": "demo-change",
+          "reason": "道路",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  123.8612,
+                  41.8422
+                ],
+                [
+                  123.8613,
+                  41.8422
+                ],
+                [
+                  123.8613,
+                  41.8427
+                ],
+                [
+                  123.8612,
+                  41.8427
+                ],
+                [
+                  123.8612,
+                  41.8422
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "demo-tending-a",
+      "unit_id": "demo-a",
+      "phase_id": "demo-phase",
+      "zone_id": "west-28-5",
+      "measure": "tending",
+      "unit": "ha",
+      "denominator": "同一期次应抚育作业面",
+      "planned_quantity": 0.92,
+      "actual_quantity": 0.92,
+      "signed_quantity": null,
+      "planned_source_id": "demo-approval",
+      "actual_source_id": "demo-built",
+      "signed_source_id": null,
+      "planned_geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.861,
+              41.842
+            ],
+            [
+              123.862,
+              41.842
+            ],
+            [
+              123.862,
+              41.843
+            ],
+            [
+              123.861,
+              41.843
+            ],
+            [
+              123.861,
+              41.842
+            ]
+          ]
+        ]
+      },
+      "actual_geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.861,
+              41.842
+            ],
+            [
+              123.862,
+              41.842
+            ],
+            [
+              123.862,
+              41.843
+            ],
+            [
+              123.861,
+              41.843
+            ],
+            [
+              123.861,
+              41.842
+            ]
+          ]
+        ]
+      },
+      "signed_geometry": null,
+      "changes": [],
+      "exclusions": []
+    },
+    {
+      "id": "demo-tending-b",
+      "unit_id": "demo-b",
+      "phase_id": "demo-phase",
+      "zone_id": "west-28-5",
+      "measure": "tending",
+      "unit": "ha",
+      "denominator": "同一期次应抚育作业面",
+      "planned_quantity": 0.55,
+      "actual_quantity": 0.55,
+      "signed_quantity": null,
+      "planned_source_id": "demo-approval",
+      "actual_source_id": "demo-built",
+      "signed_source_id": null,
+      "planned_geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.8617,
+              41.842
+            ],
+            [
+              123.8623,
+              41.842
+            ],
+            [
+              123.8623,
+              41.843
+            ],
+            [
+              123.8617,
+              41.843
+            ],
+            [
+              123.8617,
+              41.842
+            ]
+          ]
+        ]
+      },
+      "actual_geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.8617,
+              41.842
+            ],
+            [
+              123.8623,
+              41.842
+            ],
+            [
+              123.8623,
+              41.843
+            ],
+            [
+              123.8617,
+              41.843
+            ],
+            [
+              123.8617,
+              41.842
+            ]
+          ]
+        ]
+      },
+      "signed_geometry": null,
+      "changes": [],
+      "exclusions": []
+    },
+    {
+      "id": "demo-tree-count",
+      "unit_id": "demo-a",
+      "phase_id": "demo-phase",
+      "zone_id": "west-28-5",
+      "measure": "planting",
+      "unit": "plants",
+      "denominator": "现场逐株计量的批准乔木数量",
+      "planned_quantity": 1200,
+      "actual_quantity": 1140,
+      "signed_quantity": 1100,
+      "planned_source_id": "demo-approval",
+      "actual_source_id": "demo-built",
+      "signed_source_id": "demo-signed",
+      "planned_geometry": null,
+      "actual_geometry": null,
+      "signed_geometry": null,
+      "changes": [],
+      "exclusions": []
+    }
+  ],
+  "scopes": [
+    {
+      "id": "demo-scope",
+      "name": "演示小班 A 责任范围",
+      "phase_id": "demo-phase",
+      "unit_id": "demo-a",
+      "zone_id": "west-28-5",
+      "as_of": "2025-07-21",
+      "denominator": "责任界线内经独立现场测图确认的林草地；道路从可绿化范围扣除",
+      "responsibility_source_id": "demo-approval",
+      "greening_source_id": "demo-change",
+      "vegetated_source_id": "demo-field",
+      "responsibility_geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.861,
+              41.842
+            ],
+            [
+              123.862,
+              41.842
+            ],
+            [
+              123.862,
+              41.843
+            ],
+            [
+              123.861,
+              41.843
+            ],
+            [
+              123.861,
+              41.842
+            ]
+          ]
+        ]
+      },
+      "greening_geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.8611,
+              41.84205
+            ],
+            [
+              123.86195,
+              41.84205
+            ],
+            [
+              123.86195,
+              41.84295
+            ],
+            [
+              123.8611,
+              41.84295
+            ],
+            [
+              123.8611,
+              41.84205
+            ]
+          ]
+        ]
+      },
+      "vegetated_geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              123.8614,
+              41.8421
+            ],
+            [
+              123.8619,
+              41.8421
+            ],
+            [
+              123.8619,
+              41.8429
+            ],
+            [
+              123.8614,
+              41.8429
+            ],
+            [
+              123.8614,
+              41.8421
+            ]
+          ]
+        ]
+      },
+      "exclusions": [
+        {
+          "source_id": "demo-change",
+          "reason": "道路",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  123.8612,
+                  41.8422
+                ],
+                [
+                  123.8613,
+                  41.8422
+                ],
+                [
+                  123.8613,
+                  41.8427
+                ],
+                [
+                  123.8612,
+                  41.8427
+                ],
+                [
+                  123.8612,
+                  41.8422
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "vegetation_status": "mapped"
+    }
+  ],
+  "targets": [
+    {
+      "id": "demo-survival",
+      "unit_id": "demo-a",
+      "phase_id": "demo-phase",
+      "zone_id": "west-28-5",
+      "source_id": "demo-approval",
+      "layer": "tree",
+      "metric": "survival_pct",
+      "species": "刺槐",
+      "scope": "species",
+      "min_value": 85,
+      "max_value": null,
+      "measure": "planting",
+      "effective_date": "2024-09-01",
+      "check_due": "2025-07-25",
+      "denominator": "固定样方内当期新植刺槐抽查株数，未知纳入上下界",
+      "status": "approved"
+    }
+  ],
+  "batches": [
+    {
+      "id": "demo-batch",
+      "unit_id": "demo-a",
+      "phase_id": "demo-phase",
+      "zone_id": "west-28-5",
+      "measure": "planting",
+      "source_id": "demo-built",
+      "layer": "tree",
+      "date": "2024-11-11",
+      "species": "刺槐",
+      "actual_quantity": 1140,
+      "unit": "plants"
+    }
+  ],
+  "plots": [
+    {
+      "id": "demo-plot-a",
+      "name": "演示固定样方A1",
+      "role": "restoration",
+      "unit_id": "demo-a",
+      "zone_id": "west-28-5",
+      "phase_id": "demo-phase",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          123.86161,
+          41.8425
+        ]
+      },
+      "source_id": "demo-field",
+      "plot_area_m2": 100,
+      "match_group": "演示南向客土",
+      "stratum": "下坡·客土",
+      "location_error_m": 3
+    },
+    {
+      "id": "demo-plot-ref",
+      "name": "演示同期参照R1",
+      "role": "reference",
+      "unit_id": null,
+      "zone_id": "west-28-5",
+      "phase_id": null,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          123.86235,
+          41.8425
+        ]
+      },
+      "source_id": "demo-field",
+      "plot_area_m2": 100,
+      "match_group": "演示南向客土",
+      "stratum": "下坡·客土",
+      "location_error_m": 3
+    }
+  ],
+  "surveys": [
+    {
+      "id": "demo-ob-a",
+      "plot_id": "demo-plot-a",
+      "batch_id": "demo-batch",
+      "layer": "tree",
+      "scope": "species",
+      "species": "刺槐",
+      "date": "2025-07-21",
+      "season": "summer",
+      "method": "固定样方目视与逐株核对",
+      "observer": "演示调查员",
+      "surveyed_area_m2": 100,
+      "sampled_count": 20,
+      "alive_count": 16,
+      "dead_count": 2,
+      "unknown_count": 2,
+      "cover_pct": 31,
+      "target_cover_pct": 29,
+      "bare_pct": 22,
+      "regeneration_count": 3,
+      "source_id": "demo-field",
+      "measure": "planting"
+    },
+    {
+      "id": "demo-ob-ref",
+      "plot_id": "demo-plot-ref",
+      "batch_id": null,
+      "layer": "tree",
+      "scope": "species",
+      "species": "刺槐",
+      "date": "2025-07-20",
+      "season": "summer",
+      "method": "固定样方目视与逐株核对",
+      "observer": "演示调查员",
+      "surveyed_area_m2": 100,
+      "sampled_count": 23,
+      "alive_count": 23,
+      "dead_count": 0,
+      "unknown_count": 0,
+      "cover_pct": 44,
+      "target_cover_pct": 36,
+      "bare_pct": 18,
+      "regeneration_count": 5,
+      "source_id": "demo-field"
+    },
+    {
+      "id": "demo-ob-herb",
+      "plot_id": "demo-plot-a",
+      "batch_id": null,
+      "layer": "herb",
+      "scope": "layer",
+      "species": "当次全部草本",
+      "date": "2025-07-21",
+      "season": "summer",
+      "method": "固定样方目视与逐株核对",
+      "observer": "演示调查员",
+      "surveyed_area_m2": 1,
+      "sampled_count": null,
+      "alive_count": null,
+      "dead_count": null,
+      "unknown_count": null,
+      "cover_pct": 52,
+      "target_cover_pct": 32,
+      "bare_pct": 28,
+      "regeneration_count": null,
+      "source_id": "demo-field",
+      "measure": "tending"
+    }
+  ]
+}

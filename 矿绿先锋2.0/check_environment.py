@@ -18,13 +18,15 @@ def main():
     for file in ('web/assets/terrain.json', 'web/greening.js', 'web/greening.css',
                  'web/xilutian.js', 'web/xilutian.css', 'data/xilutian21/assessment.json',
                  'data/xilutian21/fcover/comparison.json', 'data/xilutian21/design_zones.geojson',
-                 'runtime/runtime_manifest.json'):
+                 'runtime/runtime_manifest.json', 'assessment_report.py','web/brief.js',
+                 'web/engineering23.js','web/inspection23.js','web/remote23.js',
+                 'data/engineering23/public.json','data/inspection23/catalog.json','data/remote23/dsm.tif'):
         if not (ROOT / file).is_file():
             raise ValueError(f'缺少运行资源 {file}')
     with rasterio.open(next((ROOT / 'data/raw/crops').glob('*.tif'))) as raster:
         print(f'归档栅格读取成功，宽 {raster.width}、高 {raster.height}、{raster.count} 个波段')
     print(f'校验通过。归档 {len(archive)} 景，新增 {len(imported)} 景，分产品计数 {counts}')
-    print('2.1 分区产品已就绪。完整波段、覆盖度与评估接口可通过“验证矿绿先锋2.1.cmd”检查。')
+    print('分区产品与政府评估入口已就绪。双击“验证矿绿先锋2.2.cmd”复核原生影像、斑块和简报。')
 
 
 if __name__ == '__main__':

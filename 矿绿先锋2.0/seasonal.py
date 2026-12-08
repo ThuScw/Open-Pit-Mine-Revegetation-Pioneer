@@ -183,7 +183,8 @@ def _predict_at_origin(rows, cutoff, target_year, months, planting, require_avai
 def make_outlook(rows, as_of, plot=None, *, require_availability=False):
     cutoff = dt.date.fromisoformat(as_of)
     plot = plot or {}
-    planting = dt.date.fromisoformat(plot["start_date"]) if plot.get("start_date") else None
+    onset = plot.get("established_on") if "established_on" in plot else plot.get("start_date")
+    planting = dt.date.fromisoformat(onset) if onset else None
     rows = list(rows)
     _, seasons, retrospective_peaks = _seasons(rows, cutoff, planting)
     target_year = cutoff.year + (cutoff >= dt.date(cutoff.year, 8, 31))
