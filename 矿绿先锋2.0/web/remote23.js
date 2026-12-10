@@ -213,7 +213,7 @@ function validationView(result, methods) {
       result.excluded.map(row => [row.row, row.sample_id, row.reason]))) : '');
 }
 
-export async function mountRemote(view, api, isCurrent = () => true) {
+export async function mountRemote(view, api, isCurrent, route) {
   view.innerHTML = '<p role="status">正在读取西露天矿原生遥感产品…</p>';
   let study;
   let units;
@@ -250,7 +250,7 @@ export async function mountRemote(view, api, isCurrent = () => true) {
   </section>`;
   const at = name => view.querySelector('[data-r="' + name + '"]');
   at('phenology').addEventListener('toggle', () => {
-    if (at('phenology').open && !at('phenology-body').childElementCount) {
+    if (isCurrent() && at('phenology').open && !at('phenology-body').childElementCount) {
       mountPhenology(at('phenology-body'), api, isCurrent);
     }
   });
@@ -261,12 +261,23 @@ export async function mountRemote(view, api, isCurrent = () => true) {
   let verificationPair = study.default_pair_id;
   let selectionToken = 0;
   let mapToken = 0;
+  let comparisonToken = 0;
   const design = study.zones.map(item => [item.id, item.name]);
   const plots = (units.units || []).filter(item => item.geometry).map(item =>
     ['unit:' + (item.id || item.unit_id), '监测边界 · ' + item.name]);
   const sourceNames = Object.fromEntries((units.sources || []).map(item => [item.id, item.title]));
   at('zone').innerHTML = options([...design, ...plots]);
-  at('zone').value = design.find(row => row[0] === 'south-w500-e3000')?.[0] || design[0][0];
+  const requested = route.params.get('unit_id') ? 'unit:' + route.params.get('unit_id') : route.params.get('zone_id');
+  const initialZone = [...design,...plots].some(([id]) => id === requested) ? requested : null;
+  at('zone').value = initialZone || design.find(row => row[0] === 'south-w500-e3000')?.[0] || design[0][0];
+  let initialPair = route.params.get('pair_id');
+  let layer = ['before','after'].includes(route.params.get('layer')) ? route.params.get('layer') : 'change';
+
+  function saveSelection(pair) {
+    if (currentRequest.geojson) return;
+    const scope = currentRequest.unit_id ? {unit_id:currentRequest.unit_id} : {zone_id:currentRequest.zone_id};
+    route.saveRoute({...scope, pair_id:pair ?? '', layer});
+  }
 
   async function renderMap(pair, layer) {
     const token = ++mapToken;
@@ -284,7 +295,10 @@ export async function mountRemote(view, api, isCurrent = () => true) {
     }
   }
 
-  function render() {
+  async function render(requestedPair) {
+    const scopeToken = selectionToken;
+    const pairToken = ++comparisonToken;
+    at('verify-window').textContent = '';
     const saved = zone.validation;
     at('validation').innerHTML = saved ? '<p>最近归档 ' + esc(saved.created.slice(0, 10)) +
       ' · ' + saved.matched_samples + ' 个配对 · 过境日期 ' + esc(saved.matched_dates.join('、')) +
@@ -293,14 +307,15 @@ export async function mountRemote(view, api, isCurrent = () => true) {
       try {
         const data = currentRequest.geojson ? await api(endpoint + 'validation', currentRequest) :
           await api(endpoint + 'validation?' + query(currentRequest));
-        if (isCurrent() && data.runs[0]) at('validation').innerHTML = validationView(data.runs[0], study.methods);
+        if (isCurrent() && scopeToken === selectionToken && data.runs[0]) at('validation').innerHTML = validationView(data.runs[0], study.methods);
       } catch (error) {
-        if (isCurrent()) at('validation').textContent = error.message;
+        if (isCurrent() && scopeToken === selectionToken) at('validation').textContent = error.message;
       }
     };
-    at('verification').disabled = !zone.comparisons?.length || !zone.scope_ha;
+    at('verification').disabled = true;
     if (!zone.comparisons.length) {
       at('result').innerHTML = '<h3>' + esc(zone.name) + '</h3><p>' + esc(zone.status) + '</p>';
+      saveSelection('');
       return;
     }
     at('result').innerHTML = '<h3>' + esc(zone.name) + '</h3><p class="remote-note">' +
@@ -308,7 +323,7 @@ export async function mountRemote(view, api, isCurrent = () => true) {
       ' · 水平投影几何 ' + area(zone.projected_geometry_ha) + ' · 归档网格内像元中心计 ' +
       area(zone.scope_ha) + ' · 归档网格外几何 ' + area(zone.outside_archive_geometry_ha) +
       '</p><div class="remote-tools"><label>时间对照<select data-r="pair">' +
-      options(zone.comparisons.map(item => [item.id, item.label])) +
+      options([['','请选择时间对照'],...zone.comparisons.map(item => [item.id, item.label])]) +
       '</select></label><label>自选基期<select data-r="before">' +
       options(study.scenes.map(item => [item.date, item.date])) + '</select></label>' +
       '<label>自选评估期<select data-r="after">' + options(study.scenes.map(item => [item.date, item.date])) +
@@ -320,11 +335,21 @@ export async function mountRemote(view, api, isCurrent = () => true) {
       detail('跨季与后续同季保持', remaining(zone)) +
       detail('Landsat 年度地类跨源对照', landsatDetails(zone));
     const drawPair = pair => {
+      saveSelection(pair.id);
+      at('before').value = pair.before_dates[0];
+      at('after').value = pair.after_dates.at(-1);
+      const preset = zone.comparisons.some(item => item.id === pair.id);
+      at('pair').options[0].textContent = preset ? '请选择时间对照' : '自选时段';
+      at('pair').value = preset ? pair.id : '';
+      const singlePair = pair.before_dates.length === 1 && pair.after_dates.length === 1;
+      at('verification').disabled = !zone.scope_ha;
+      at('plan').disabled = at('verify').disabled = !singlePair;
+      verificationPair = pair.id;
+      at('verify-window').textContent = singlePair
+        ? '双期抽样与误差采用 ' + pair.before_dates[0] + ' 和 ' + pair.after_dates[0] +
+          ' 的共同足迹。独立参考采集日期与卫星过境最多相差 3 日。'
+        : '此对照包含多景合成。抽样和盖度误差核验需要前后各一景，请选择单景日期对。';
       const x = pair.methods.snap;
-      const paired = pair.before_dates.length === 1 && pair.after_dates.length === 1 ? pair : zone.comparisons[0];
-      verificationPair = paired.id;
-      at('verify-window').textContent = '双期抽样与误差采用 ' + paired.before_dates[0] + ' 和 ' + paired.after_dates[0] +
-        ' 的共同足迹。独立参考采集日期与卫星过境最多相差 3 日。';
       const last = zone.observations.find(s => s.date === pair.after_dates.at(-1))?.methods.snap;
       at('pair-result').innerHTML = '<p class="remote-note">前期 ' + esc(pair.before_dates.join('、')) +
         ' · 后期 ' + esc(pair.after_dates.join('、')) + ' · 固定足迹日期 ' +
@@ -346,7 +371,8 @@ export async function mountRemote(view, api, isCurrent = () => true) {
         detail('覆盖模型与两期分布', compareDetails(pair, study.methods)) +
         detail('同足迹方法差异与地形校正', differenceDetails(pair, study.methods));
       const showLayer = () => {
-        const layer = at('layer').value;
+        layer = at('layer').value;
+        saveSelection(pair.id);
         const legend = layer === 'change' ?
           ['缺测', '增加', '损失', '稳定'].map((name, i) => [name, 'rgb(' + mapColors[i].slice(0, 3).join(',') + ')']) :
           [['缺测','#74808a'],['0%','#ae7e4d'],['100%','#36c96c']];
@@ -354,31 +380,70 @@ export async function mountRemote(view, api, isCurrent = () => true) {
           '"></i>' + name + '</span>').join('');
         renderMap(pair, layer);
       };
+      at('layer').value = layer;
       at('layer').onchange = showLayer;
       showLayer();
     };
     at('before').value = zone.comparisons[0].before_dates[0];
     at('after').value = zone.comparisons[0].after_dates[0];
-    at('custom').onclick = async () => {
-      const expected = selectionToken;
+    function clearPair(message) {
+      ++mapToken;
+      at('verification').disabled = true;
+      at('verify-window').textContent = '';
+      at('pair-result').textContent = message;
+    }
+    async function compute(pair_id, expected) {
+      const current = () => isCurrent() && scopeToken === selectionToken && expected === comparisonToken;
+      at('notice').textContent = '';
+      clearPair('正在计算两景的共同足迹…');
       try {
-        const pair_id = 'custom:' + at('before').value + ':' + at('after').value;
-        const params = {...currentRequest, pair_id};
-        const pair = params.geojson ? await api(endpoint + 'comparison', params) :
-          await api(endpoint + 'comparison?' + query(params));
-        if (isCurrent() && expected === selectionToken) drawPair(pair);
+        const parameters = {...currentRequest, pair_id};
+        const pair = parameters.geojson ? await api(endpoint + 'comparison', parameters) :
+          await api(endpoint + 'comparison?' + query(parameters));
+        if (current()) drawPair(pair);
       } catch (error) {
-        if (isCurrent()) at('notice').textContent = error.message;
+        if (!current()) return;
+        saveSelection('');
+        clearPair(error.message);
+      }
+    }
+    at('custom').onclick = () => {
+      at('pair').value = '';
+      return compute('custom:' + at('before').value + ':' + at('after').value, ++comparisonToken);
+    };
+    at('pair').onchange = () => {
+      ++comparisonToken;
+      const pair = zone.comparisons.find(item => item.id === at('pair').value);
+      if (pair) drawPair(pair);
+      else {
+        at('pair').options[0].textContent = '请选择时间对照';
+        saveSelection('');
+        clearPair('请选择时间对照，或计算自选两景。');
       }
     };
-    at('pair').onchange = () => drawPair(zone.comparisons.find(item => item.id === at('pair').value));
-    at('pair').onchange();
+    if (requestedPair?.startsWith('custom:')) await compute(requestedPair, pairToken);
+    else if (requestedPair === null) drawPair(zone.comparisons[0]);
+    else {
+      const pair = zone.comparisons.find(item => item.id === requestedPair);
+      if (pair) drawPair(pair);
+      else {
+        saveSelection('');
+        clearPair('当前范围没有对应的覆盖对照，请选择时间对照或自选两景。');
+      }
+    }
   }
 
   async function select() {
     const token = ++selectionToken;
     ++mapToken;
+    ++comparisonToken;
+    at('verification').disabled = true;
+    at('verify-window').textContent = '';
+    at('validation').replaceChildren();
+    at('result').textContent = '正在读取评估范围…';
     at('notice').textContent = '';
+    const requestedPair = initialPair;
+    initialPair = null;
     const id = at('zone').value;
     const prefix = id.split(':')[0];
     try {
@@ -395,9 +460,9 @@ export async function mountRemote(view, api, isCurrent = () => true) {
         currentRequest = {zone_id:id};
         zone = study.zones.find(item => item.id === id);
       }
-      render();
+      await render(requestedPair);
     } catch (error) {
-      if (isCurrent() && token === selectionToken) at('notice').textContent = error.message;
+      if (isCurrent() && token === selectionToken) at('result').textContent = error.message;
     }
   }
 
@@ -421,27 +486,30 @@ export async function mountRemote(view, api, isCurrent = () => true) {
   const planSettings = () => ({...currentRequest, pair_id:verificationPair,
     per_stratum:Number(at('size').value), seed:Number(at('seed').value)});
   at('plan').onclick = async () => {
+    const expected = comparisonToken;
     try {
       const data = await api(endpoint + 'sampling', planSettings());
-      if (!isCurrent()) return;
+      if (!isCurrent() || expected !== comparisonToken) return;
       if (!data.rows.length) throw Error('当前两期没有共同有效像元。');
       csvDownload(data.rows, '西露天矿-' + zone.id + '-' + data.pair_id.replaceAll(':', '-') + '-分层抽样.csv');
       at('validation').textContent = '抽中 ' + data.rows.length + ' 个像元。可抽样面积 ' +
         area(data.population_ha) + '，共同足迹外 ' + area(data.unobserved_ha) + '。';
     } catch (error) {
-      if (isCurrent()) at('validation').textContent = error.message;
+      if (isCurrent() && expected === comparisonToken) at('validation').textContent = error.message;
     }
   };
   at('verify').onclick = async () => {
+    const expected = comparisonToken;
     try {
       const file = at('csv').files[0];
       if (!file) throw Error('请选择已填写的 UTF-8 样本 CSV。');
-      const expected = selectionToken;
-      const data = await api(endpoint + 'validate', {...planSettings(), samples_csv:await file.text(),
-        use_sampling_plan:at('designed').checked});
-      if (isCurrent() && expected === selectionToken) at('validation').innerHTML = validationView(data, study.methods);
+      const parameters = {...planSettings(), use_sampling_plan:at('designed').checked};
+      const samples_csv = await file.text();
+      if (!isCurrent() || expected !== comparisonToken) return;
+      const data = await api(endpoint + 'validate', {...parameters, samples_csv});
+      if (isCurrent() && expected === comparisonToken) at('validation').innerHTML = validationView(data, study.methods);
     } catch (error) {
-      if (isCurrent()) at('validation').textContent = error.message;
+      if (isCurrent() && expected === comparisonToken) at('validation').textContent = error.message;
     }
   };
   await select();

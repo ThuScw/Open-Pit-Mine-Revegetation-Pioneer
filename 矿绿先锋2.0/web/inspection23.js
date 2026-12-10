@@ -3,7 +3,7 @@ const html = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;'
 const num = (value, digits = 2) => value == null ? '—' : Number(value).toFixed(digits);
 const percent = value => value == null ? '—' : `${num(value * 100, 1)}%`;
 const category = {increase:'增强候选', decrease:'减弱候选', unsupported:'缺测范围'};
-const route = {field_check:'可现场复核', observe:'需补观测', reference:'可供参考'};
+const routeNames = {field_check:'可现场复核', observe:'需补观测', reference:'可供参考'};
 const actions = {observe:'补充观测', field_check:'现场复核', revisit:'复访'};
 const conclusions = {observed_change:'观察到候选变化', not_observed:'未观察到候选变化', uncertain:'证据不足'};
 const outcome = {unknown:'无法判定', positive:'检出减弱变化', negative:'未检出减弱变化'};
@@ -145,7 +145,7 @@ function readForm(form) {
     [field.name, field.type === 'checkbox' ? field.checked : field.type === 'number' && field.value !== '' ? Number(field.value) : field.value]));
 }
 
-export async function mountInspection(view, api, isCurrent = () => true) {
+export async function mountInspection(view, api, isCurrent, route) {
   if (!document.getElementById('inspection-styles')) {
     const style = document.createElement('link');
     style.id = 'inspection-styles';
@@ -153,16 +153,28 @@ export async function mountInspection(view, api, isCurrent = () => true) {
     style.href = new URL('./inspection23.css', import.meta.url).href;
     document.head.append(style);
   }
+  view.innerHTML = '<p role="status">正在读取斑块复核目录…</p>';
   const map = new Image();
   map.src = '/assets/mine_truecolour.png';
-  let summary = await api(base + 'summary');
+  const requestedUnit = route.params.get('unit_id');
+  let [summary, field] = await Promise.all([api(base + 'summary'),
+    requestedUnit ? api('/api/pro/field/summary') : null]);
   if (!isCurrent()) return;
-  let zoneId = summary.zones.find(zone => zone.id === 'south-w500-e3000')?.id || summary.zones[0]?.id;
-  let periodId, product, patchDetail, selected, selectedReviewId, reviewDetail, selectedSampleId, reviewAction, campaign, error, pending = false, call = 0;
-  let filter = 'all', dateMode = 'preset';
+  const requestedZone = route.params.get('zone_id');
+  let zoneId = summary.zones.find(zone => zone.id === requestedZone)?.id ??
+    summary.zones.find(zone => zone.id === 'south-w500-e3000')?.id ?? summary.zones[0]?.id;
+  let unit = field?.units.find(row => row.id === requestedUnit && row.zone_id === zoneId);
+  let periodId = route.params.get('period_id') ?? undefined;
+  let product, patchDetail, selected, selectedReviewId, reviewDetail, selectedSampleId, reviewAction, campaign, error, pending = false, call = 0;
+  const requestedFilter = route.params.get('filter');
+  let filter = Object.hasOwn(routeNames, requestedFilter) ? requestedFilter : 'all';
+  let dateMode = route.params.get('mode') === 'all' || (periodId && !summary.periods.some(row =>
+    row.zone_id === zoneId && row.period_id === periodId)) ? 'all' : 'preset';
   const indexedPairs = new Map();
   const rowData = () => ({zone_id:zoneId,period_id:periodId});
   const currentZone = () => summary.zones.find(zone => zone.id === zoneId);
+  const saveSelection = () => route.saveRoute({zone_id:zoneId, period_id:periodId ?? '', mode:dateMode, filter,
+    ...(unit ? {unit_id:unit.id} : {})});
   const scopedPeriods = () => {
     const presets = summary.periods.filter(period => period.zone_id === zoneId);
     const presetById = new Map(presets.map(period => [period.period_id,period]));
@@ -175,17 +187,27 @@ export async function mountInspection(view, api, isCurrent = () => true) {
       (b.properties.priority_score ?? -1) - (a.properties.priority_score ?? -1));
   const redrawMap = () => {
     const canvas = view.querySelector('.inspect-map');
-    if (canvas && isCurrent()) renderMap(canvas,currentZone(),available(),selected,map,choosePatch);
+    if (canvas && isCurrent()) renderMap(canvas,unit || currentZone(),available(),selected,map,choosePatch);
   };
   map.onload = redrawMap;
 
   async function choosePatch(id) {
     const feature = product?.features.find(row => featureKey(row) === id);
     if (!feature || !isCurrent()) return;
+    if (!available().some(row => featureKey(row) === id)) {
+      filter = 'all';
+      saveSelection();
+    }
     selected = id;
     patchDetail = null;
     error = '';
     render();
+    const list = view.querySelector('.inspect-candidates');
+    const active = list.querySelector('.inspect-active');
+    const bounds = list.getBoundingClientRect(), row = active.getBoundingClientRect();
+    if (row.top < bounds.top + list.querySelector('thead').offsetHeight || row.bottom > bounds.bottom) {
+      list.scrollTop += row.top - bounds.top - list.querySelector('thead').offsetHeight;
+    }
     const sequence = call;
     try {
       const detail = await api(base + 'patch' + params({...rowData(), id, version_id:feature.properties.version_id}));
@@ -232,14 +254,17 @@ export async function mountInspection(view, api, isCurrent = () => true) {
       }
     }
     const periods = scopedPeriods();
-    if (!periods.some(period => period.period_id === periodId)) periodId = periods.find(period => period.status === 'available')?.period_id || periods[0]?.period_id;
+    if (unit && unit.geometry_stage !== 'as_built') periodId = '';
+    else if (periodId === undefined) periodId = periods.find(period => period.status === 'available')?.period_id ?? periods[0]?.period_id;
+    else if (!periods.some(period => period.period_id === periodId)) periodId = '';
+    saveSelection();
     product = patchDetail = selected = selectedReviewId = reviewAction = reviewDetail = selectedSampleId = campaign = null;
     error = '';
     render();
     if (!periodId) return;
-    const chosenCampaign = summary.campaigns.find(row => row.period_id === periodId && !row.legacy_evidence);
+    const chosenCampaign = !unit && summary.campaigns.find(row => row.period_id === periodId && !row.legacy_evidence);
     try {
-      const [result, audit] = await Promise.all([api(base + 'patches' + params(rowData())),
+      const [result, audit] = await Promise.all([api(base + 'patches' + params({...rowData(), ...(unit ? {unit_id:unit.id} : {})})),
         chosenCampaign ? api(base + 'campaigns/' + chosenCampaign.id) : null]);
       if (!isCurrent() || sequence !== call) return;
       product = result;
@@ -253,33 +278,40 @@ export async function mountInspection(view, api, isCurrent = () => true) {
 
   function render() {
     if (!isCurrent()) return;
+    const currentList = view.querySelector('.inspect-candidates');
+    const listScroll = currentList?.scrollTop ?? 0;
+    const activeElement = document.activeElement;
+    const listFocus = currentList?.contains(activeElement) ? activeElement.dataset.id : null;
+    const controlFocus = view.contains(activeElement) ? activeElement.dataset.select : null;
     const period = product?.period;
+    const metrics = product?.unit_summary ?? period;
     const periods = scopedPeriods();
     const feature = product?.features.find(row => featureKey(row) === selected);
     const props = feature?.properties;
-    const reviews = summary.reviews.filter(review => review.period_id === periodId);
+    const reviews = summary.reviews.filter(review => review.period_id === periodId && (!unit || review.unit_id === unit.id));
     const historicalAudits = summary.campaigns.filter(row => row.period_id === periodId && row.legacy_evidence).length;
     const sample = campaign?.samples.find(row => row.id === selectedSampleId);
     view.innerHTML = `<section class="inspect-shell"><header><h1>斑块复核</h1><p>按分区和时段比对光谱变化，登记补充观测、现场复核和复访证据。</p></header>
       ${summary.mode === 'demo' ? '<p class="inspect-notice">演示工作区 · 评估记录单独保存。</p>' : ''}
       <div class="inspect-controls"><label>设计参考区<select data-select="zone">${summary.zones.map(zone => option(zone.id,zone.name,zoneId)).join('')}</select></label>
       ${summary.available_pair_count ? `<label>时段目录<select data-select="date-mode">${option('preset','预置对照及补观测',dateMode)}${option('all','全部合格场景对',dateMode)}</select></label>` : ''}
-      <label>对照时段<select data-select="period" ${periods.length ? '' : 'disabled'}>${periods.map(row =>
+      <label>对照时段<select data-select="period" ${periods.length && (!unit || unit.geometry_stage === 'as_built') ? '' : 'disabled'}>${!periodId ? option('',periods.length ? '请选择对照时段' : '无可用时段','') : ''}${periods.map(row =>
         option(row.period_id,`${row.before_date}—${row.after_date} · ${phase[row.season]} · ${row.scopes.map(key => scope[key]).join('、')}`,periodId)).join('')}</select></label>
-      <label>证据状态<select data-select="filter">${option('all','全部',filter)}${Object.entries(route).map(([key,label]) => option(key,label,filter)).join('')}</select></label>
-      ${period ? '<button type="button" data-action="export">下载本期 GeoJSON</button>' : ''}</div>
-      <p role="status" class="inspect-form-status">${html(error || (dateMode === 'all' && !indexedPairs.has(zoneId) ? '正在读取合格场景对。' : !periods.length ? '此处无可计算对照时段。' : !product ? '正在加载或复算本期数据。' : ''))}</p>
-      ${period ? `<div class="inspect-metrics">${Object.entries({'共同有效面积':period.observed_ha,'增强候选':period.increase_candidate_ha,
-        '减弱候选':period.decrease_candidate_ha,'其他已观测':period.other_observed_ha,'缺测面积':period.unsupported_ha}).map(([label,value]) =>
+      <label>证据状态<select data-select="filter">${option('all','全部',filter)}${Object.entries(routeNames).map(([key,label]) => option(key,label,filter)).join('')}</select></label>
+      ${period ? '<button type="button" data-action="export">下载本期 GeoJSON</button>' : ''}
+      ${unit ? `<span>监测范围 · ${html(unit.name)}</span><button type="button" data-action="whole-zone">查看整个参考分区</button>` : ''}</div>
+      <p role="status" class="inspect-form-status">${html(error || (dateMode === 'all' && !indexedPairs.has(zoneId) ? '正在读取合格场景对。' : !periods.length ? '此处无可计算对照时段。' : !periodId ? (unit && unit.geometry_stage !== 'as_built' ? '此监测边界缺少竣工范围，可切换到整个参考分区查看斑块。' : '当前没有对应的对照时段，请从目录选择。') : !product ? '正在加载或复算本期数据。' : ''))}</p>
+      ${metrics ? `<div class="inspect-metrics">${Object.entries({'共同有效面积':metrics.observed_ha,'增强候选':metrics.increase_candidate_ha,
+        '减弱候选':metrics.decrease_candidate_ha,'其他已观测':metrics.other_observed_ha,'缺测面积':metrics.unsupported_ha}).map(([label,value]) =>
           `<div><span>${label}</span><strong>${num(value)} ${value == null ? '' : 'ha'}</strong></div>`).join('')}</div>` : ''}
       <div class="inspect-main"><section class="inspect-panel"><h2>分区斑块图</h2><canvas class="inspect-map" width="720" height="440" aria-label="设计参考区和当前斑块地图"></canvas>
-        <div class="inspect-legend">${Object.entries(category).map(([key,label]) => `<span><i style="background:${palette[key]}"></i>${label}</span>`).join('')}<span>白线为可计算边界</span></div></section>
+        <div class="inspect-legend">${Object.entries(category).map(([key,label]) => `<span><i style="background:${palette[key]}"></i>${label}</span>`).join('')}<span>白线为${unit ? '监测边界' : '可计算边界'}</span></div></section>
       <section class="inspect-panel"><h2>候选与补观测</h2>${period?.status === 'insufficient_observations' ? '<p>分区共同陆地观测低于 80%，本期分流至补观测。</p>' : ''}
       <div class="inspect-scroll inspect-candidates"><table><thead><tr><th>位置</th><th>面积 ha</th><th>证据状态</th><th>分值</th></tr></thead><tbody>${available().map(item => {
         const row = item.properties;
-        return `<tr ${row.occurrence_id===selected ? 'class="inspect-active"' : ''}><td><button type="button" data-action="patch" data-id="${html(row.occurrence_id)}">${category[row.category]} <small>${html(row.patch_id.slice(0,7))}</small></button></td><td>${num(row.area_ha)}</td><td>${route[row.route]}</td><td>${num(row.priority_score,1)}</td></tr>`;
+        return `<tr ${row.occurrence_id===selected ? 'class="inspect-active"' : ''}><td><button type="button" data-action="patch" data-id="${html(row.occurrence_id)}">${category[row.category]} <small>${html(row.patch_id.slice(0,7))}</small></button></td><td>${num(row.area_ha)}</td><td>${routeNames[row.route]}</td><td>${num(row.priority_score,1)}</td></tr>`;
       }).join('')}</tbody></table>${!available().length ? '<p>当前筛选下暂无记录。</p>' : ''}</div></section></div>
-      ${props ? `<section class="inspect-panel inspect-detail"><h2>${category[props.category]} · ${route[props.route]}</h2>
+      ${props ? `<section class="inspect-panel inspect-detail"><h2>${category[props.category]} · ${routeNames[props.route]}</h2>
         <p>斑块 ${html(props.patch_id)} · 版本 ${html(props.version_id)} · ${num(props.area_ha)} ha</p>
         ${props.review_reasons.length ? `<p>${props.review_reasons.map(html).join('；')}</p>` : ''}
         ${props.priority_factors ? `<p>${Object.entries(props.priority_factors).map(([key,value]) => `${factors[key]} ${num(value,1)}`).join(' · ')}</p>` : ''}
@@ -288,20 +320,42 @@ export async function mountInspection(view, api, isCurrent = () => true) {
           `<li>${html(row.before_date)}—${html(row.after_date)} · 有效 ${percent(row.observed_fraction)} · 同向 ${percent(row.same_direction_fraction)} · 反向 ${percent(row.opposite_direction_fraction)}${row.shares_primary_overpass ? ' · 共用一次过境' : ''}</li>`).join('')}</ul></details>` : ''}
         ${patchDetail?.history.length ? `<details><summary>空间轨迹（${patchDetail.history.length} 次）</summary><ul>${patchDetail.history.map(row =>
           `<li><button type="button" data-action="historical" data-period="${html(row.period_id)}" data-id="${html(row.occurrence_id)}">${html(row.before_date)}—${html(row.after_date)} · ${num(row.area_ha)} ha</button></li>`).join('')}</ul></details>` : ''}
-        <form data-form="review-create" class="inspect-form">${props.unit_overlaps.length ?
+        <form data-form="review-create" class="inspect-form">${unit ?
+          `<input type="hidden" name="unit_id" value="${html(unit.id)}"><p>评估范围为当前监测边界内的斑块。</p>` : props.unit_overlaps.length ?
           `<label>评估范围<select name="unit_id">${option('','设计参考区内斑块')}${props.unit_overlaps.map(row => option(row.unit_id,`${row.name || row.unit_id} · 相交 ${num(row.area_ha)} ha`)).join('')}</select></label>` : '<p>评估范围为设计参考区内的斑块。</p>'}
           <button type="submit">建立斑块复核记录</button>${formStatus()}</form></section>` : ''}
       <section class="inspect-panel"><h2>观测与复核记录</h2>${reviews.length ? `<div class="inspect-actions">${reviews.map(row => `<button data-action="open-inspection-review" data-id="${html(row.id)}">${html((row.occurrence_id || row.id).slice(0,8))} · ${html(row.status_label)}</button>`).join('')}</div>` : '<p>本期尚无观测或复核记录。</p>'}${reviewDetail ? reviewPanel(reviewDetail,reviewAction) : ''}</section>
-      <section class="inspect-panel"><h2>候选与无候选随机盲核</h2>${historicalAudits ? `<p>存档含 ${historicalAudits} 份旧口径盲核记录。本期统计采用减弱变化判据。</p>` : ''}${auditPanel(period,campaign,sample)}</section></section>`;
+      <section class="inspect-panel"><h2>候选与无候选随机盲核</h2>${unit ? '<p>随机盲核按整个参考分区进行。</p>' :
+        (historicalAudits ? `<p>存档含 ${historicalAudits} 份旧口径盲核记录。本期统计采用减弱变化判据。</p>` : '') + auditPanel(period,campaign,sample)}</section></section>`;
+    const list = view.querySelector('.inspect-candidates');
+    list.scrollTop = listScroll;
+    if (listFocus) list.querySelector(`[data-id="${CSS.escape(listFocus)}"]`)?.focus({preventScroll:true});
+    if (controlFocus) view.querySelector(`[data-select="${CSS.escape(controlFocus)}"]`)?.focus({preventScroll:true});
     redrawMap();
   }
 
   view.onchange = async event => {
     const element = event.target;
-    if (element.dataset.select === 'zone') { zoneId = element.value; await loadPeriod(); }
-    if (element.dataset.select === 'date-mode') { dateMode = element.value; await loadPeriod(); }
-    if (element.dataset.select === 'period') { periodId = element.value; await loadPeriod(); }
-    if (element.dataset.select === 'filter') { filter = element.value; render(); }
+    if (element.dataset.select === 'zone') {
+      zoneId = element.value;
+      unit = null;
+      periodId = undefined;
+      await loadPeriod();
+    }
+    if (element.dataset.select === 'date-mode') {
+      dateMode = element.value;
+      await loadPeriod();
+    }
+    if (element.dataset.select === 'period') {
+      periodId = element.value;
+      await loadPeriod();
+    }
+    if (element.dataset.select === 'filter') {
+      filter = element.value;
+      if (!available().some(row => featureKey(row) === selected)) selected = patchDetail = null;
+      saveSelection();
+      render();
+    }
     if (element.form?.dataset.form === 'sample-update' && element.name === 'outcome') {
       const unknown = element.value === 'unknown';
       for (const name of ['independent','whole_unit_verified']) element.form.elements[name].required = !unknown;
@@ -312,7 +366,17 @@ export async function mountInspection(view, api, isCurrent = () => true) {
     if (!button || !isCurrent()) return;
     const {action,id,period} = button.dataset;
     if (action === 'patch') return choosePatch(id);
-    if (action === 'historical') { periodId = period; await loadPeriod(); await choosePatch(id); }
+    if (action === 'whole-zone') {
+      unit = null;
+      if (!periodId) periodId = undefined;
+      await loadPeriod();
+    }
+    if (action === 'historical') {
+      periodId = period;
+      if (!scopedPeriods().some(row => row.period_id === period)) dateMode = 'preset';
+      await loadPeriod();
+      if (periodId === period) await choosePatch(id);
+    }
     if (action === 'open-inspection-review') return chooseReview(id);
     if (action === 'review-action') { reviewAction = id; render(); }
     if (action === 'sample') { selectedSampleId = id; render(); }
@@ -321,7 +385,7 @@ export async function mountInspection(view, api, isCurrent = () => true) {
       const id = campaign.campaign.id, period = periodId;
       try {
         const frame = await api(base + 'campaigns/' + id + '/blind');
-        download(frame,`盲核样本-${period}.geojson`);
+        if (isCurrent() && period === periodId) download(frame,`盲核样本-${period}.geojson`);
       } catch (exception) {
         if (!isCurrent() || period !== periodId) return;
         error = exception.message;

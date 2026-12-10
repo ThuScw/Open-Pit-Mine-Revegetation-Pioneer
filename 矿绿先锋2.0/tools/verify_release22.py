@@ -54,6 +54,38 @@ def check_assessment_views(page):
     return [view for view, _, _ in views]
 
 
+def check_brief_navigation(page):
+    from playwright.sync_api import expect
+
+    brief = page.locator(".brief-controls")
+    jump = page.locator('.brief-links [data-page="inspection"]')
+    zone = page.locator('[data-select="zone"]')
+    period = page.locator('[data-select="period"]')
+
+    brief.locator('[name="zone_id"]').select_option("east-end")
+    expect(page.locator(".brief-paper h1")).to_contain_text("东端帮")
+    brief.locator('[name="period"]').select_option("opt-summer_2021_2025")
+    expect(jump).to_be_enabled()
+    jump.click()
+    expect(zone).to_have_value("east-end")
+    expect(period).to_have_value("")
+    expect(page.get_by_text("当前没有对应的对照时段")).to_be_visible()
+
+    page.go_back()
+    expect(brief.locator('[name="zone_id"]')).to_have_value("east-end")
+    brief.locator('[name="period"]').select_option("opt-autumn")
+    expect(jump).to_be_enabled()
+    jump.click()
+    expect(zone).to_have_value("east-end")
+    expect(period.locator("option:checked")).to_contain_text("2021-10-20—2025-10-24")
+    expect(page.locator('[data-action="export"]')).to_be_visible()
+    page.go_back()
+    expect(brief.locator('[name="period"]')).to_have_value("opt-autumn")
+    expect(brief.locator('[name="zone_id"]')).to_have_value("east-end")
+    page.go_forward()
+    expect(period.locator("option:checked")).to_contain_text("2021-10-20—2025-10-24")
+
+
 def check_browser(root):
     from playwright.sync_api import sync_playwright
 
@@ -100,6 +132,9 @@ def check_browser(root):
                     page.locator('[data-select="zone"]').select_option("south-w500-e3000")
                     page.locator('[data-action="export"]').wait_for()
             assessment_views = check_assessment_views(page)
+            page.locator('nav [data-page="brief"]').click()
+            page.locator(".brief-paper h1").wait_for()
+            check_brief_navigation(page)
             page.goto(url)
             page.locator(".brief-paper h1").wait_for()
             widths = {}

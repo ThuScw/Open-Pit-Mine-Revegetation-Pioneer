@@ -244,27 +244,31 @@ function bindReferences(view,api,data,state,refresh,current) {
   });
 }
 
-export async function mountFieldObservations(view,api,isCurrent=()=>true) {
+export async function mountFieldObservations(view,api,isCurrent,route) {
   if(!document.querySelector('link[href="/engineering23.css"]')){
     const style=document.createElement('link');style.rel='stylesheet';style.href='/engineering23.css';document.head.append(style);
   }
-  const state={tab:'samples',category:'sources',zone:'',plot:'',after:'',before:'',source:'',request:0};
+  const start = key => route.params.get(key) || '';
+  const state={tab:['register','references'].includes(start('tab')) ? start('tab') : 'samples',category:'sources',
+    zone:start('zone_id'),unit:start('unit_id'),plot:start('plot_id'),after:start('from_date'),before:start('to_date'),source:'',request:0};
   let registeredPlots=[];
   view.innerHTML=info('正在读取复绿观测…');
   async function refresh(message='') {
     const request=++state.request, current=()=>isCurrent()&&state.request===request;
     try{
       const query=new URLSearchParams();
-      for(const [name,value] of [['zone_id',state.zone],['plot_id',state.plot],['from_date',state.after],['to_date',state.before]])if(value)query.set(name,value);
+      for(const [name,value] of [['zone_id',state.zone],['unit_id',state.unit],['plot_id',state.plot],['from_date',state.after],['to_date',state.before]])if(value)query.set(name,value);
       const [data,editable]=await Promise.all([api(`${endpoint}/summary?${query}`),state.tab==='register'?api(`${endpoint}/records`):null]);
       if(!current())return;
-      if(!state.plot)registeredPlots=data.plots;
+      route.saveRoute(Object.fromEntries([...query, ['tab',state.tab]]));
+      if(!state.plot || !registeredPlots.some(row=>row.id===state.plot))registeredPlots=data.plots;
       const tabs={samples:'样方与观测',register:'录入与导入',references:'原件与出处'};
       const selector=state.tab==='samples'?`<form data-field-filters class="eg-bar" aria-label="筛选复绿现场观测">
         <label>参考分区 <select name="zone">${o('','全部参考分区')}${data.zones.map(z=>o(z.zone_id,z.name)).join('')}</select></label>
+        <label>监测范围 <select name="unit">${o('','全部监测范围')}${data.units.filter(u=>u.geometry).map(u=>o(u.id,u.name)).join('')}</select></label>
         <label>样方 <select name="plot">${o('','全部样方')}${registeredPlots.map(p=>o(p.id,p.name)).join('')}</select></label>
         <label>起始日期 <input type="date" name="after" value="${h(state.after)}"></label>
-        <label>截止日期 <input type="date" name="before" value="${h(state.before)}"></label><button>应用筛选</button></form>`:'';
+        <label>截止日期 <input type="date" name="before" value="${h(state.before)}"></label><button>应用筛选</button><output data-field-filter-status role="status"></output></form>`:'';
       view.innerHTML=`<div class="engineering23" data-field-observations><header class="page-heading"><div><h1>复绿现场观测</h1><p>用固定样方、现场照片和调查原表核对矿区植被覆盖与物种组成。</p></div><div class="heading-actions">
         <span class="tag">${data.mode==='demo'?'演示工作区 · 合成样本':'正式工作区'}</span><button type="button" data-field-export>导出观测证据</button></div></header>
         <div class="eg-tabs">${Object.entries(tabs).map(([key,title])=>`<button type="button" data-field-tab="${key}" aria-pressed="${state.tab===key}">${h(title)}</button>`).join('')}</div>
@@ -272,9 +276,22 @@ export async function mountFieldObservations(view,api,isCurrent=()=>true) {
       for(const button of view.querySelectorAll('[data-field-tab]'))button.onclick=()=>{state.tab=button.dataset.fieldTab;refresh();};
       view.querySelector('[data-field-export]').onclick=()=>download(data,`矿绿先锋-${data.mode==='demo'?'演示-':''}复绿现场观测.json`);
       if(state.tab==='samples'){
-        const form=view.querySelector('[data-field-filters]');form.elements.zone.value=state.zone;form.elements.plot.value=state.plot;
-        form.elements.zone.onchange=()=>{form.elements.plot.value='';};
-        form.onsubmit=event=>{event.preventDefault();for(const key of ['zone','plot','after','before'])state[key]=form.elements[key].value;refresh();};
+        const form=view.querySelector('[data-field-filters]');
+        for(const key of ['zone','unit','plot'])form.elements[key].value=state[key];
+        form.elements.zone.onchange=()=>{
+          form.elements.unit.replaceChildren(new Option('全部监测范围',''));
+          form.elements.plot.replaceChildren(new Option('全部样方',''));
+        };
+        form.elements.unit.onchange=()=>{form.elements.plot.value='';};
+        form.onsubmit=event=>{
+          event.preventDefault();
+          if(form.elements.after.value && form.elements.before.value && form.elements.before.value<form.elements.after.value){
+            form.querySelector('[data-field-filter-status]').textContent='截止日期不能早于起始日期。';
+            return;
+          }
+          for(const key of ['zone','unit','plot','after','before'])state[key]=form.elements[key].value;
+          refresh();
+        };
         mapField(view.querySelector('[data-field-map]'),data);
       }else if(state.tab==='register')bindRegister(view,api,editable,state,refresh,current);
       else bindReferences(view,api,data,state,refresh,current);
