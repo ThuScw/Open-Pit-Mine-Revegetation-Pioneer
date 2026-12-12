@@ -11,9 +11,9 @@ const table = (head, rows) => '<div class="remote-table"><table><thead><tr>' +
   rows.map(row => '<tr>' + row.map(value => '<td>' + esc(value) + '</td>').join('') + '</tr>').join('') +
   '</tbody></table></div>';
 const detail = (name, content) => '<details><summary>' + esc(name) + '</summary>' + content + '</details>';
-const metric = (label, value) => '<div><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong></div>';
+const metric = (label, value, unit = 'ha') => '<div><span>' + esc(label) + '</span><strong>' +
+  (value == null ? '—' : (unit === 'pp' && value > 0 ? '+' : '') + num(value) + ' <small>' + unit + '</small>') + '</strong></div>';
 const area = value => value == null ? '—' : num(value) + ' ha';
-const pp = value => value == null ? '—' : num(value) + ' 个百分点';
 const mapColors = [[116,128,138,255], [78,177,110,255], [235,122,92,255], [211,205,165,255]];
 const query = request => new URLSearchParams(request).toString();
 const styles = `<style>
@@ -47,7 +47,7 @@ const styles = `<style>
 
 function drawMap(canvas, data, layer) {
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#172833';
+  ctx.fillStyle = '#0a1929';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (!data.width || !data.layers?.[layer]) return;
   const raster = document.createElement('canvas');
@@ -70,7 +70,8 @@ function drawMap(canvas, data, layer) {
   rc.putImageData(image, 0, 0);
   const scale = Math.min((canvas.width - 34) / data.width, (canvas.height - 40) / data.height);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(raster, (canvas.width - data.width * scale) / 2, 18, data.width * scale, data.height * scale);
+  ctx.drawImage(raster, (canvas.width - data.width * scale) / 2, (canvas.height - data.height * scale) / 2,
+    data.width * scale, data.height * scale);
   const metres = data.width >= 35 ? 100 : 30;
   ctx.strokeStyle = '#e8f2f4';
   ctx.fillStyle = '#e8f2f4';
@@ -227,11 +228,16 @@ export async function mountRemote(view, api, isCurrent, route) {
   if (!isCurrent()) return;
   view.innerHTML = styles + `<section class="remote23">
     <header><h2>地表绿量与变化</h2><p class="remote-note">按同一地面足迹比较原生 10 m 覆盖度，核对缺测、增损、物候和方法差异。</p></header>
-    <fieldset><legend>评估范围</legend><div class="remote-tools">
-      <label>参考分区或已登记监测边界<select data-r="zone"></select></label>
-      <label>上传评估边界<input type="file" accept=".geojson,.json" data-r="geometry"></label>
-      <button data-r="upload" type="button">计算 GeoJSON</button></div><p data-r="notice" role="status"></p>
-    </fieldset>
+    <div class="remote-filters">
+      <div class="remote-tools">
+        <label>参考分区或已登记监测边界<select data-r="zone"></select></label>
+        <div data-r="dates"></div>
+      </div>
+      <details class="remote-upload"><summary>上传评估边界</summary><div class="remote-tools">
+        <label>选择 GeoJSON 文件<input type="file" accept=".geojson,.json" data-r="geometry"></label>
+        <button data-r="upload" type="button">计算 GeoJSON</button></div>
+      </details><p data-r="notice" role="status"></p>
+    </div>
     <section data-r="result"></section>
     <fieldset data-r="verification"><legend>独立参考核验</legend>
       <p class="remote-note">随包同期现场或正射有效样本 ${study.reference.independent_pairs} 个。上传参考应覆盖完整的 10 m 像元足迹，使用有日期及来源的现场测量或高分同期正射判读。</p>
@@ -318,16 +324,18 @@ export async function mountRemote(view, api, isCurrent, route) {
       saveSelection('');
       return;
     }
-    at('result').innerHTML = '<h3>' + esc(zone.name) + '</h3><p class="remote-note">' +
+    const scopeNote = '<h3>' + esc(zone.name) + '</h3><p class="remote-note">' +
       esc(zone.scope_type) + (sourceNames[zone.source_id] ? ' · 边界来源 ' + esc(sourceNames[zone.source_id]) : '') +
       ' · 水平投影几何 ' + area(zone.projected_geometry_ha) + ' · 归档网格内像元中心计 ' +
       area(zone.scope_ha) + ' · 归档网格外几何 ' + area(zone.outside_archive_geometry_ha) +
-      '</p><div class="remote-tools"><label>时间对照<select data-r="pair">' +
+      '</p>';
+    at('dates').innerHTML = '<label>时间对照<select data-r="pair">' +
       options([['','请选择时间对照'],...zone.comparisons.map(item => [item.id, item.label])]) +
       '</select></label><label>自选基期<select data-r="before">' +
       options(study.scenes.map(item => [item.date, item.date])) + '</select></label>' +
       '<label>自选评估期<select data-r="after">' + options(study.scenes.map(item => [item.date, item.date])) +
-      '</select></label><button data-r="custom" type="button">计算两景</button></div><div data-r="pair-result"></div>' +
+      '</select></label><button data-r="custom" type="button">计算两景</button>';
+    at('result').innerHTML = '<div data-r="pair-result"></div>' + scopeNote +
       detail('逐景覆盖分布', sceneDetails(zone, study.methods)) +
       detail('原生影像质量与缺测', qualityDetails(zone)) +
       detail('年度与物候序列的固定共同足迹', phenologyDetails(zone)) +
@@ -351,23 +359,32 @@ export async function mountRemote(view, api, isCurrent, route) {
         : '此对照包含多景合成。抽样和盖度误差核验需要前后各一景，请选择单景日期对。';
       const x = pair.methods.snap;
       const last = zone.observations.find(s => s.date === pair.after_dates.at(-1))?.methods.snap;
-      at('pair-result').innerHTML = '<p class="remote-note">前期 ' + esc(pair.before_dates.join('、')) +
-        ' · 后期 ' + esc(pair.after_dates.join('、')) + ' · 固定足迹日期 ' +
-        esc(pair.footprint_dates.slice().sort().join('、')) + '</p><div class="remote-metrics">' +
-        metric('共同面积', area(x.common_ha)) + metric('缺测面积', area(x.missing_ha)) +
-        metric('平均变化', pp(x.delta.mean)) + metric('增加 ≥10 pp', area(x.gain_ha)) +
-        metric('损失 ≤−10 pp', area(x.loss_ha)) + metric('稳定', area(x.stable_ha)) +
-        '</div><div class="remote-grid"><section><label>地图图层<select data-r="layer">' +
+      const dateNote = '<p class="remote-note">基期 ' + esc(pair.before_dates.join('、')) +
+        ' · 评估期 ' + esc(pair.after_dates.join('、')) + ' · 固定足迹日期 ' +
+        esc(pair.footprint_dates.slice().sort().join('、')) + '</p>';
+      const metrics = '<div class="remote-metrics" aria-label="盖度统计 · 10 m">' +
+        metric('共同有效面积', x.common_ha) + metric('缺测面积', x.missing_ha) +
+        metric('平均变化', x.delta.mean, 'pp') + metric('增加 ≥ 10 pp', x.gain_ha) +
+        metric('损失 ≤ −10 pp', x.loss_ha) + metric('稳定面积', x.stable_ha) +
+        '</div>';
+      at('pair-result').innerHTML = metrics +
+        '<div class="remote-grid"><section><div class="remote-map-head"><h3>覆盖变化图 · 10 m</h3><label>图层<select data-r="layer">' +
         options([['change','增损与缺测'],['before','前期覆盖度'],['after','后期覆盖度']]) +
-        '</select></label><canvas data-r="map" width="640" height="335" aria-label="选定范围的 SNAP FCOVER 增损和缺测栅格"></canvas>' +
+        '</select></label></div><canvas data-r="map" width="640" height="335" aria-label="选定范围的 SNAP FCOVER 增损和缺测栅格"></canvas>' +
         '<p class="remote-note" data-r="map-status" role="status"></p>' +
-        '<div class="remote-legend" data-r="legend"></div></section><section><h3>' +
-        esc(pair.after_dates.at(-1)) + ' 覆盖度分布（ha）</h3>' +
+        '<div class="remote-legend" data-r="legend"></div></section><section><h3>覆盖度分布<span class="panel-count">' +
+        esc(pair.after_dates.at(-1)) + ' · ha</span></h3>' +
         histogram(last, study.thresholds.histogram_cutpoints_pct) +
-        '<p>逐景低覆盖 ' + area(last?.low_cover_ha) + '，逐景缺测 ' + area(last?.missing_ha) +
-        '。</p><p>共同足迹低覆盖面积 ' + area(x.before_low_cover_ha) + ' → ' + area(x.after_low_cover_ha) +
-        '。</p><p>共同范围内估算的绿色投影面积共增加 ' + area(x.gain_cover_ha) +
-        '、损失 ' + area(x.loss_cover_ha) + '，净变化 ' + area(x.net_cover_ha) + '。</p></section></div>' +
+        '<dl class="remote-breakdown">' +
+        '<div><dt>逐景低覆盖</dt><dd>' + area(last?.low_cover_ha) + '</dd></div>' +
+        '<div><dt>逐景缺测</dt><dd>' + area(last?.missing_ha) + '</dd></div>' +
+        '<div><dt>共同足迹低覆盖</dt><dd>' + area(x.before_low_cover_ha) + ' → ' + area(x.after_low_cover_ha) + '</dd></div>' +
+        '</dl><h3>绿色投影面积<span class="panel-count">共同范围 · 估算值</span></h3>' +
+        '<dl class="remote-breakdown">' +
+        '<div><dt>增加</dt><dd class="gain">' + area(x.gain_cover_ha) + '</dd></div>' +
+        '<div><dt>损失</dt><dd class="loss">' + area(x.loss_cover_ha) + '</dd></div>' +
+        '<div><dt>净变化</dt><dd>' + (x.net_cover_ha > 0 ? '+' : '') + area(x.net_cover_ha) + '</dd></div>' +
+        '</dl></section></div>' + dateNote +
         detail('覆盖模型与两期分布', compareDetails(pair, study.methods)) +
         detail('同足迹方法差异与地形校正', differenceDetails(pair, study.methods));
       const showLayer = () => {
@@ -440,6 +457,7 @@ export async function mountRemote(view, api, isCurrent, route) {
     at('verification').disabled = true;
     at('verify-window').textContent = '';
     at('validation').replaceChildren();
+    at('dates').replaceChildren();
     at('result').textContent = '正在读取评估范围…';
     at('notice').textContent = '';
     const requestedPair = initialPair;

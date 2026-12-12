@@ -40,8 +40,16 @@ def route_professional(app, method, path, params):
             if action == "document":
                 return ReportDocument(document(dossier).encode("utf-8"), "text/html; charset=utf-8")
             if action == "preview":
-                return {**{k: dossier[k] for k in ("settings", "zones", "units", "periods", "before", "after")},
-                        "cover_pair_id": (dossier["optical"] or {}).get("id"),
+                optical = dossier["optical"] or {}
+                support = dossier["unit_inspection"] or dossier["inspection_period"] or {}
+                return {**{k: dossier[k] for k in ("settings", "zones", "units", "periods", "before", "after", "scope")},
+                        "snap": optical.get("methods", {}).get("snap"),
+                        "change_pp": dossier["thresholds"]["change_pp"],
+                        "spectral": {key: support.get(key) for key in
+                                     ("observed_ha", "increase_candidate_ha", "decrease_candidate_ha")},
+                        "map_patches": [{"category": f["properties"]["category"], "geometry": f["geometry"]}
+                                        for f in dossier["patches"]],
+                        "cover_pair_id": optical.get("id"),
                         "inspection_period_id": (dossier["inspection_period"] or {}).get("period_id"),
                         "html": document(dossier)}
             return dossier

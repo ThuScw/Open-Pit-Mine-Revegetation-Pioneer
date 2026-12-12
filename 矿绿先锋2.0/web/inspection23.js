@@ -1,3 +1,5 @@
+import {drawMineBasemap, mineBasemap} from './mine-basemap.js';
+
 const base = '/api/pro/inspection/';
 const html = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = (value, digits = 2) => value == null ? '—' : Number(value).toFixed(digits);
@@ -39,6 +41,8 @@ function renderMap(canvas, zone, features, selected, basemap, onPick) {
   const xs = points.map(point => point[0]), ys = points.map(point => point[1]);
   const centerX = (Math.max(...xs) + Math.min(...xs)) / 2, centerY = (Math.max(...ys) + Math.min(...ys)) / 2;
   const ratio = Math.cos(centerY * Math.PI / 180);
+  const aspect = (Math.max(...ys) - Math.min(...ys)) / ((Math.max(...xs) - Math.min(...xs)) * ratio);
+  canvas.height = Math.round(Math.max(340, Math.min(470, aspect * canvas.width + 90)));
   const scale = Math.min((canvas.width - 36) / ((Math.max(...xs) - Math.min(...xs)) * ratio),
                          (canvas.height - 36) / (Math.max(...ys) - Math.min(...ys)));
   const screen = ([x,y]) => [canvas.width/2 + (x-centerX)*scale*ratio, canvas.height/2 - (y-centerY)*scale];
@@ -51,15 +55,10 @@ function renderMap(canvas, zone, features, selected, basemap, onPick) {
     }
     return result;
   };
-  ctx.fillStyle = '#152624';
+  ctx.fillStyle = '#0a1929';
   ctx.fillRect(0,0,canvas.width,canvas.height);
   if (basemap.naturalWidth) {
-    const [nw, ne, sw] = [[123.839777,41.860781],[123.920492,41.860163],[123.839374,41.829981]].map(screen);
-    ctx.save();
-    const w = basemap.naturalWidth, h = basemap.naturalHeight;
-    ctx.setTransform((ne[0]-nw[0])/w,(ne[1]-nw[1])/w,(sw[0]-nw[0])/h,(sw[1]-nw[1])/h,nw[0],nw[1]);
-    ctx.drawImage(basemap,0,0);
-    ctx.restore();
+    drawMineBasemap(ctx, basemap, screen);
     ctx.fillStyle = '#101c2740';
     ctx.fillRect(0,0,canvas.width,canvas.height);
   }
@@ -155,7 +154,7 @@ export async function mountInspection(view, api, isCurrent, route) {
   }
   view.innerHTML = '<p role="status">正在读取斑块复核目录…</p>';
   const map = new Image();
-  map.src = '/assets/mine_truecolour.png';
+  map.src = mineBasemap.url;
   const requestedUnit = route.params.get('unit_id');
   let [summary, field] = await Promise.all([api(base + 'summary'),
     requestedUnit ? api('/api/pro/field/summary') : null]);
@@ -191,6 +190,13 @@ export async function mountInspection(view, api, isCurrent, route) {
   };
   map.onload = redrawMap;
 
+  function renderPatchHistory() {
+    const target = view.querySelector('[data-patch-history]');
+    if (!target || !patchDetail?.history.length) return;
+    target.innerHTML = `<details><summary>空间轨迹（${patchDetail.history.length} 次）</summary><ul>${patchDetail.history.map(row =>
+      `<li><button type="button" data-action="historical" data-period="${html(row.period_id)}" data-id="${html(row.occurrence_id)}">${html(row.before_date)}—${html(row.after_date)} · ${num(row.area_ha)} ha</button></li>`).join('')}</ul></details>`;
+  }
+
   async function choosePatch(id) {
     const feature = product?.features.find(row => featureKey(row) === id);
     if (!feature || !isCurrent()) return;
@@ -213,11 +219,13 @@ export async function mountInspection(view, api, isCurrent, route) {
       const detail = await api(base + 'patch' + params({...rowData(), id, version_id:feature.properties.version_id}));
       if (sequence !== call || selected !== id || !isCurrent()) return;
       patchDetail = detail;
+      // Keep the focused candidate and any in-progress form edits while the history loads.
+      renderPatchHistory();
     } catch (exception) {
       if (sequence !== call || selected !== id || !isCurrent()) return;
       error = exception.message;
+      view.querySelector('.inspect-shell > .inspect-form-status').textContent = error;
     }
-    render();
   }
 
   async function chooseReview(id) {
@@ -291,8 +299,8 @@ export async function mountInspection(view, api, isCurrent, route) {
     const reviews = summary.reviews.filter(review => review.period_id === periodId && (!unit || review.unit_id === unit.id));
     const historicalAudits = summary.campaigns.filter(row => row.period_id === periodId && row.legacy_evidence).length;
     const sample = campaign?.samples.find(row => row.id === selectedSampleId);
-    view.innerHTML = `<section class="inspect-shell"><header><h1>斑块复核</h1><p>按分区和时段比对光谱变化，登记补充观测、现场复核和复访证据。</p></header>
-      ${summary.mode === 'demo' ? '<p class="inspect-notice">演示工作区 · 评估记录单独保存。</p>' : ''}
+    view.innerHTML = `<section class="inspect-shell"><header><h1>斑块复核</h1><p>按分区和时段比对光谱变化，登记补充观测、现场复核和复访证据。</p>
+      ${summary.mode === 'demo' ? '<p class="inspect-notice">演示工作区 · 评估记录单独保存。</p>' : ''}</header>
       <div class="inspect-controls"><label>设计参考区<select data-select="zone">${summary.zones.map(zone => option(zone.id,zone.name,zoneId)).join('')}</select></label>
       ${summary.available_pair_count ? `<label>时段目录<select data-select="date-mode">${option('preset','预置对照及补观测',dateMode)}${option('all','全部合格场景对',dateMode)}</select></label>` : ''}
       <label>对照时段<select data-select="period" ${periods.length && (!unit || unit.geometry_stage === 'as_built') ? '' : 'disabled'}>${!periodId ? option('',periods.length ? '请选择对照时段' : '无可用时段','') : ''}${periods.map(row =>
@@ -303,13 +311,13 @@ export async function mountInspection(view, api, isCurrent, route) {
       <p role="status" class="inspect-form-status">${html(error || (dateMode === 'all' && !indexedPairs.has(zoneId) ? '正在读取合格场景对。' : !periods.length ? '此处无可计算对照时段。' : !periodId ? (unit && unit.geometry_stage !== 'as_built' ? '此监测边界缺少竣工范围，可切换到整个参考分区查看斑块。' : '当前没有对应的对照时段，请从目录选择。') : !product ? '正在加载或复算本期数据。' : ''))}</p>
       ${metrics ? `<div class="inspect-metrics">${Object.entries({'共同有效面积':metrics.observed_ha,'增强候选':metrics.increase_candidate_ha,
         '减弱候选':metrics.decrease_candidate_ha,'其他已观测':metrics.other_observed_ha,'缺测面积':metrics.unsupported_ha}).map(([label,value]) =>
-          `<div><span>${label}</span><strong>${num(value)} ${value == null ? '' : 'ha'}</strong></div>`).join('')}</div>` : ''}
+          `<div><span>${label}</span><strong>${num(value)} ${value == null ? '' : '<small>ha</small>'}</strong></div>`).join('')}</div>` : ''}
       <div class="inspect-main"><section class="inspect-panel"><h2>分区斑块图</h2><canvas class="inspect-map" width="720" height="440" aria-label="设计参考区和当前斑块地图"></canvas>
         <div class="inspect-legend">${Object.entries(category).map(([key,label]) => `<span><i style="background:${palette[key]}"></i>${label}</span>`).join('')}<span>白线为${unit ? '监测边界' : '可计算边界'}</span></div></section>
-      <section class="inspect-panel"><h2>候选与补观测</h2>${period?.status === 'insufficient_observations' ? '<p>分区共同陆地观测低于 80%，本期分流至补观测。</p>' : ''}
+      <section class="inspect-panel"><h2>候选与补观测<span class="panel-count">${available().length} 项</span></h2>${period?.status === 'insufficient_observations' ? '<p>分区共同陆地观测低于 80%，本期分流至补观测。</p>' : ''}
       <div class="inspect-scroll inspect-candidates"><table><thead><tr><th>位置</th><th>面积 ha</th><th>证据状态</th><th>分值</th></tr></thead><tbody>${available().map(item => {
         const row = item.properties;
-        return `<tr ${row.occurrence_id===selected ? 'class="inspect-active"' : ''}><td><button type="button" data-action="patch" data-id="${html(row.occurrence_id)}">${category[row.category]} <small>${html(row.patch_id.slice(0,7))}</small></button></td><td>${num(row.area_ha)}</td><td>${routeNames[row.route]}</td><td>${num(row.priority_score,1)}</td></tr>`;
+        return `<tr ${row.occurrence_id===selected ? 'class="inspect-active"' : ''}><td><button type="button" data-action="patch" data-id="${html(row.occurrence_id)}" title="本期斑块 ${html(row.occurrence_id)}">${category[row.category]} <small>${html(row.occurrence_id.slice(0,7))}</small></button></td><td>${num(row.area_ha)}</td><td>${routeNames[row.route]}</td><td>${num(row.priority_score,1)}</td></tr>`;
       }).join('')}</tbody></table>${!available().length ? '<p>当前筛选下暂无记录。</p>' : ''}</div></section></div>
       ${props ? `<section class="inspect-panel inspect-detail"><h2>${category[props.category]} · ${routeNames[props.route]}</h2>
         <p>斑块 ${html(props.patch_id)} · 版本 ${html(props.version_id)} · ${num(props.area_ha)} ha</p>
@@ -318,8 +326,7 @@ export async function mountInspection(view, api, isCurrent, route) {
         ${props.signals ? `<p>ΔMSAVI2 ${num(props.signals.msavi2.mean_delta,3)} · ΔNIRv ${num(props.signals.nirv.mean_delta,3)} · 额外重现 ${props.independent_repetitions.length} 组</p>` : ''}
         ${props.repeat_comparisons?.length ? `<details><summary>同季替代场景证据</summary><ul>${props.repeat_comparisons.map(row =>
           `<li>${html(row.before_date)}—${html(row.after_date)} · 有效 ${percent(row.observed_fraction)} · 同向 ${percent(row.same_direction_fraction)} · 反向 ${percent(row.opposite_direction_fraction)}${row.shares_primary_overpass ? ' · 共用一次过境' : ''}</li>`).join('')}</ul></details>` : ''}
-        ${patchDetail?.history.length ? `<details><summary>空间轨迹（${patchDetail.history.length} 次）</summary><ul>${patchDetail.history.map(row =>
-          `<li><button type="button" data-action="historical" data-period="${html(row.period_id)}" data-id="${html(row.occurrence_id)}">${html(row.before_date)}—${html(row.after_date)} · ${num(row.area_ha)} ha</button></li>`).join('')}</ul></details>` : ''}
+        <div data-patch-history></div>
         <form data-form="review-create" class="inspect-form">${unit ?
           `<input type="hidden" name="unit_id" value="${html(unit.id)}"><p>评估范围为当前监测边界内的斑块。</p>` : props.unit_overlaps.length ?
           `<label>评估范围<select name="unit_id">${option('','设计参考区内斑块')}${props.unit_overlaps.map(row => option(row.unit_id,`${row.name || row.unit_id} · 相交 ${num(row.area_ha)} ha`)).join('')}</select></label>` : '<p>评估范围为设计参考区内的斑块。</p>'}
@@ -327,11 +334,13 @@ export async function mountInspection(view, api, isCurrent, route) {
       <section class="inspect-panel"><h2>观测与复核记录</h2>${reviews.length ? `<div class="inspect-actions">${reviews.map(row => `<button data-action="open-inspection-review" data-id="${html(row.id)}">${html((row.occurrence_id || row.id).slice(0,8))} · ${html(row.status_label)}</button>`).join('')}</div>` : '<p>本期尚无观测或复核记录。</p>'}${reviewDetail ? reviewPanel(reviewDetail,reviewAction) : ''}</section>
       <section class="inspect-panel"><h2>候选与无候选随机盲核</h2>${unit ? '<p>随机盲核按整个参考分区进行。</p>' :
         (historicalAudits ? `<p>存档含 ${historicalAudits} 份旧口径盲核记录。本期统计采用减弱变化判据。</p>` : '') + auditPanel(period,campaign,sample)}</section></section>`;
+    renderPatchHistory();
+    // The map height determines the adjacent list's viewport on desktop.
+    redrawMap();
     const list = view.querySelector('.inspect-candidates');
     list.scrollTop = listScroll;
     if (listFocus) list.querySelector(`[data-id="${CSS.escape(listFocus)}"]`)?.focus({preventScroll:true});
     if (controlFocus) view.querySelector(`[data-select="${CSS.escape(controlFocus)}"]`)?.focus({preventScroll:true});
-    redrawMap();
   }
 
   view.onchange = async event => {

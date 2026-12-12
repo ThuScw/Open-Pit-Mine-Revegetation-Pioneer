@@ -1,3 +1,5 @@
+import {drawMineBasemap, mineBasemap} from './mine-basemap.js';
+
 const endpoint = '/api/pro/field';
 const h = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const n = (value, suffix = '') => value == null ? '—' : `${Number(value).toLocaleString('zh-CN',{maximumFractionDigits:3})}${suffix}`;
@@ -41,19 +43,77 @@ function mapField(canvas,data) {
   ctx.fillStyle='#132425'; ctx.fillRect(0,0,canvas.width,canvas.height);
   if (!points.length) return;
   const [w,s,e,no] = points.reduce(([w,s,e,no],[x,y])=>[Math.min(w,x),Math.min(s,y),Math.max(e,x),Math.max(no,y)],[Infinity,Infinity,-Infinity,-Infinity]);
-  const stretch=Math.cos((s+no)*Math.PI/360), scale=Math.min((canvas.width-80)/Math.max(.0002,(e-w)*stretch),(canvas.height-50)/Math.max(.0002,no-s));
+  const stretch=Math.cos((s+no)*Math.PI/360), scale=Math.min((canvas.width-80)/Math.max(.007,(e-w)*stretch),(canvas.height-50)/Math.max(.004,no-s));
   const point = ([x,y])=>[canvas.width/2+(x-(w+e)/2)*scale*stretch,canvas.height/2-(y-(s+no)/2)*scale];
   function path(rings) {
     ctx.beginPath();
     for(const ring of rings){
-      if(ring.length===1){const [x,y]=point(ring[0]);ctx.moveTo(x+5,y);ctx.arc(x,y,5,0,2*Math.PI);continue;}
+      if(ring.length===1){const [x,y]=point(ring[0]);ctx.moveTo(x+7,y);ctx.arc(x,y,7,0,2*Math.PI);continue;}
       ctx.moveTo(...point(ring[0]));for(const xy of ring.slice(1))ctx.lineTo(...point(xy));ctx.closePath();
     }
   }
-  ctx.setLineDash([6,4]);ctx.strokeStyle='#819589';ctx.lineWidth=1.5;path(zonePieces);ctx.stroke();
-  ctx.setLineDash([]);
-  for(const plot of footprints){ctx.strokeStyle=plot.role==='mine'?'#79e0b0':'#f6cd80';ctx.fillStyle=ctx.strokeStyle;path(pieces(plot.geometry));ctx.fill('evenodd');ctx.stroke();}
-  ctx.fillStyle='#d8e7d9';ctx.font='18px system-ui';ctx.fillText('↑ 北',canvas.width-58,26);
+  const image = new Image();
+  function draw() {
+    ctx.fillStyle='#101e2d';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    if (image.naturalWidth) {
+      drawMineBasemap(ctx, image, point);
+      ctx.fillStyle='#06162655';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      canvas.dataset.basemap = 'ready';
+    }
+    ctx.setLineDash([6,4]);
+    ctx.strokeStyle='#e5e6d8';
+    ctx.lineWidth=1.5;
+    path(zonePieces);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const plot of footprints) {
+      ctx.fillStyle=plot.role==='mine'?'#86e3b3':'#f6cd80';
+      ctx.strokeStyle='#162630';
+      ctx.lineWidth=2;
+      path(pieces(plot.geometry));
+      ctx.fill('evenodd');
+      ctx.stroke();
+    }
+    // Place names beside the points, skipping labels that would obscure another site.
+    const sites = footprints.filter(plot => plot.geometry?.type === 'Point').map(plot => ({
+      xy: point(plot.geometry.coordinates), name: plot.plot_name || plot.name,
+      color: plot.role === 'mine' ? '#86e3b3' : '#f6cd80',
+    })).sort((a,b) => a.xy[0] - b.xy[0]);
+    const boxes = sites.map(({xy:[x,y]}) => [x-10,y-10,x+10,y+10]);
+    ctx.font='500 18px "Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+    for (const {xy:[x,y], name, color} of sites) {
+      if (!name) continue;
+      const width = ctx.measureText(name).width + 26;
+      for (const [dx,dy] of [[-1,-1],[1,1],[1,-1],[-1,1]]) {
+        const endX=x+dx*46, endY=y+dy*46;
+        const left=dx<0 ? endX-width : endX, top=endY-19;
+        const right=left+width, bottom=top+38;
+        if (left<6 || top<6 || right>canvas.width-6 || bottom>canvas.height-6 ||
+            boxes.some(([l,t,r,b])=>l<right && r>left && t<bottom && b>top)) continue;
+        boxes.push([left,top,right,bottom]);
+        ctx.beginPath();
+        ctx.moveTo(x,y);
+        ctx.lineTo(endX,endY);
+        ctx.strokeStyle=color;
+        ctx.lineWidth=1.6;
+        ctx.stroke();
+        ctx.fillStyle='#081d2eef';
+        ctx.fillRect(left,top,width,38);
+        ctx.strokeRect(left,top,width,38);
+        ctx.fillStyle=color;
+        ctx.fillText(name,left+13,top+25);
+        break;
+      }
+    }
+    ctx.fillStyle='#edf4ef';
+    ctx.font='18px system-ui';
+    ctx.fillText('↑ 北',canvas.width-58,26);
+  }
+  image.onload = () => { if (canvas.isConnected) draw(); };
+  image.src = mineBasemap.url;
+  draw();
 }
 
 function observations(data) {
@@ -61,7 +121,7 @@ function observations(data) {
   const samples = data.observations;
   const count = samples.filter(s=>s.role==='mine').length;
   const refs = samples.length-count;
-  return `<div class="eg-top"><section class="panel"><div class="panel-head"><h2>${samples.length?'观测时的样方位置':'已登记样方位置'}</h2></div><canvas data-field-map class="eg-map" width="930" height="290" aria-label="样方和参考区定位图">样方位置可在下方表格核对。</canvas><div class="eg-map-legend field-legend"><span>参考区轮廓</span><span>矿区样方</span><span>参照样方</span></div></section>
+  return `<div class="eg-top"><section class="panel"><div class="panel-head"><h2>${samples.length?'观测时的样方位置':'已登记样方位置'}</h2></div><canvas data-field-map class="eg-map" width="1100" height="480" aria-label="样方和参考区定位图">样方位置可在下方表格核对。</canvas><div class="eg-map-legend field-legend"><span>参考区轮廓</span><span>矿区样方</span><span>参照样方</span></div></section>
     ${section('当前观测范围',`<div class="panel-body eg-counts"><div><small>样方</small><strong>${plots.length}</strong></div><div><small>矿区观测</small><strong>${count}</strong></div><div><small>参照观测</small><strong>${refs}</strong></div><div><small>含未知个体的调查</small><strong>${samples.filter(s=>s.unknown_count>0).length}</strong></div>${info(data.sample_extent)}</div>`)}</div>
     ${section('现场样方观测',table(['样方与日期','层次与对象','有效 / 样方 m²','总体 / 目标 / 裸露盖度','查 / 活 / 死 / 未知','生存或成活口径','调查原始证据'],samples.map(s=>[
       `${h(s.plot_name)}<br>${h(s.date)} · ${h(label(s.role))}<br><small>${h(coords(s.geometry))}<br>${h(s.stratum)}${s.unit_match_status==='boundary_changed'?' · 旧边界关联':''}</small>`,
