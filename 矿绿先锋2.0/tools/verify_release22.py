@@ -44,6 +44,10 @@ def check_assessment_views(page):
         content.get_by_role("heading", name=heading, exact=True).first.wait_for()
         content.locator(selector).first.wait_for()
         assert content.locator(forbidden).count() == 0, view
+        if view == "greening":
+            content.locator("#green-map-panel").wait_for()
+            content.locator("#green-control-panel .plot-select").wait_for()
+            content.locator("#green-metric-panel").wait_for()
         if view == "plots":
             content.locator(selector).first.click()
             form = page.locator("#form")
@@ -54,8 +58,40 @@ def check_assessment_views(page):
     return [view for view, _, _ in views]
 
 
+def check_brief_navigation(page):
+    from playwright.sync_api import expect
+
+    brief = page.locator(".brief-controls")
+    jump = page.locator('.brief-links [data-page="inspection"]')
+    zone = page.locator('[data-select="zone"]')
+    period = page.locator('[data-select="period"]')
+
+    brief.locator('[name="zone_id"]').select_option("east-end")
+    expect(page.locator(".brief-paper h1")).to_contain_text("东端帮")
+    brief.locator('[name="period"]').select_option("opt-summer_2021_2025")
+    expect(jump).to_be_enabled()
+    jump.click()
+    expect(zone).to_have_value("east-end")
+    expect(period).to_have_value("")
+    expect(page.get_by_text("当前没有对应的对照时段")).to_be_visible()
+
+    page.go_back()
+    expect(brief.locator('[name="zone_id"]')).to_have_value("east-end")
+    brief.locator('[name="period"]').select_option("opt-autumn")
+    expect(jump).to_be_enabled()
+    jump.click()
+    expect(zone).to_have_value("east-end")
+    expect(period.locator("option:checked")).to_contain_text("2021-10-20—2025-10-24")
+    expect(page.locator('[data-action="export"]')).to_be_visible()
+    page.go_back()
+    expect(brief.locator('[name="period"]')).to_have_value("opt-autumn")
+    expect(brief.locator('[name="zone_id"]')).to_have_value("east-end")
+    page.go_forward()
+    expect(period.locator("option:checked")).to_contain_text("2021-10-20—2025-10-24")
+
+
 def check_browser(root):
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import expect, sync_playwright
 
     url = (root / "state/当前访问地址.txt").read_text(encoding="utf8")
     errors = []
@@ -67,13 +103,28 @@ def check_browser(root):
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(url)
             page.locator(".brief-paper h1").wait_for()
-            for name, label in (("brief", "矿坑复绿评估简报"), ("field", "现场植被观测"),
-                                ("remote", "覆盖与精度"), ("inspection", "斑块复核")):
-                assert label in page.locator(f'nav [data-page="{name}"]').inner_text()
+            title = "矿区生态修复监测评估平台"
+            assert title in page.title()
+            expect(page.locator(".platform-title")).to_contain_text(title)
+            expect(page.locator(".platform-title small")).to_have_text("MINEGREEN INTELLIGENT OPERATIONS")
+            for name, label, full_name in (("brief", "复绿简报", "矿坑复绿评估简报"),
+                                           ("field", "现场观测", "现场植被观测"),
+                                           ("remote", "覆盖与精度", "覆盖与精度"),
+                                           ("inspection", "斑块复核", "斑块复核")):
+                button = page.locator(f'nav [data-page="{name}"]')
+                expect(button).to_have_text(label)
+                expect(button).to_have_attribute("title", full_name)
             assert page.locator('nav [data-page="engineering"], nav [data-page="tasks"]').count() == 0
             assert page.locator('select[name="phase_id"]').count() == 0
             page.locator('select[name="zone_id"]').select_option("south-w500-e3000")
             page.wait_for_function("document.querySelector('.brief-paper h1')?.textContent.includes('南帮')")
+            expect(page.locator(".brief-metrics")).to_contain_text("+7.35")
+            expect(page.locator(".brief-spectral")).to_contain_text("15.39")
+            expect(page.locator("[data-map-scale]")).to_contain_text("m")
+            for layer in ("satellite", "analysis"):
+                button = page.locator(f'.brief-layers [data-layer="{layer}"]')
+                button.click()
+                expect(button).to_have_attribute("aria-pressed", "true")
             page.locator("a[data-save]").wait_for()
             with page.expect_download() as download:
                 page.locator("a[data-save]").click()
@@ -98,13 +149,34 @@ def check_browser(root):
                     page.locator('[data-p="transfer"]').get_by_text("604",exact=False).first.wait_for()
                 if name == "inspection":
                     page.locator('[data-select="zone"]').select_option("south-w500-e3000")
+                    periods = page.locator('[data-select="period"]')
+                    summer = periods.locator("option").filter(has_text="2021-07-17—2025-07-11")
+                    periods.select_option(summer.get_attribute("value"))
                     page.locator('[data-action="export"]').wait_for()
+                    candidate = page.locator('.inspect-candidates [data-action="patch"]').last
+                    key = candidate.get_attribute("data-id")
+                    with page.expect_response(lambda r: "/api/pro/inspection/patch?" in r.url) as detail:
+                        candidate.click()
+                    assert detail.value.ok
+                    history = detail.value.json()["history"]
+                    expect(page.locator('[data-action="historical"]')).to_have_count(len(history))
+                    active = page.locator('.inspect-active [data-action="patch"]')
+                    expect(active).to_have_attribute("data-id", key)
+                    expect(active).to_be_focused()
+                    expect(active).to_be_in_viewport()
             assessment_views = check_assessment_views(page)
+            page.locator('nav [data-page="brief"]').click()
+            page.locator(".brief-paper h1").wait_for()
+            check_brief_navigation(page)
             page.goto(url)
             page.locator(".brief-paper h1").wait_for()
             widths = {}
             for width in (1360,390):
                 page.set_viewport_size({"width":width,"height":820})
+                expect(page.locator(".brand")).to_be_visible()
+                expect(page.locator(".platform-title")).to_be_visible()
+                box = page.locator(".platform-title").bounding_box()
+                assert abs(box["x"] + box["width"] / 2 - width / 2) < 1, box
                 widths[str(width)] = page.evaluate("document.documentElement.scrollWidth")
                 assert widths[str(width)] == width, widths
             assert not errors, errors

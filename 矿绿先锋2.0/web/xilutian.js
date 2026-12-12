@@ -101,7 +101,7 @@ function observationTable(zone) {
       ['ndvi','msavi2','nirv','ndre'].map(k=>'<td>'+num(r.indices[k]?.mean,3)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
 
-export async function mountWestMine(view, api, current) {
+export async function mountWestMine(view, api, current, route) {
   view.innerHTML='<div class="empty">正在读取西露天矿分区观测…</div>';
   try{
     const [study,design,cover]=await Promise.all([api('/api/v21/assessment'),api('/api/v21/zones'),api('/api/v21/fcover')]);
@@ -124,6 +124,13 @@ export async function mountWestMine(view, api, current) {
       '<section class="west-card" data-validation></section>';
     view.replaceChildren(el);
     const zoneSelect=el.querySelector('[data-zone]'),layerSelect=el.querySelector('[data-layer]'),canvas=el.querySelector('canvas');
+    const savedZone=route.params.get('zone_id');
+    if(study.zones.some(z=>z.id===savedZone))zoneSelect.value=savedZone;
+    let passId=route.params.get('pass');
+    const savedLayer=route.params.get('layer');
+    layerSelect.value=savedLayer === '' || layers.some(layer=>layer.id===savedLayer) ? savedLayer :
+      coverLayers.find(m=>m.date==='2025-07-11')?.id||study.maps.find(m=>m.id==='msavi2')?.id||layers[0]?.id||'';
+    const saveSelection=()=>route.saveRoute({zone_id:zoneSelect.value,layer:layerSelect.value,pass:passId || ''});
     let token=0,paths=[],cachedRaster=null;
     const basemap=new Image();
     basemap.onload=()=>{if(el.isConnected && !layerSelect.value)map();};
@@ -131,6 +138,7 @@ export async function mountWestMine(view, api, current) {
     function chosen() {return study.zones.find(z=>z.id===zoneSelect.value);}
     function map() {paths=drawMap(canvas,design.features,chosen().id,cachedRaster,layerSelect.value?null:basemap);}
     async function changeLayer(){
+      saveSelection();
       const revision=++token, layer=layers.find(m=>m.id===layerSelect.value), legend=el.querySelector('[data-legend]');
       cachedRaster=null;map();
       if(!layer){legend.textContent='Sentinel-2 真彩 · 2025-07-11。黄色为所选分区，虚线为仅可定位的范围。';return;}
@@ -167,7 +175,10 @@ export async function mountWestMine(view, api, current) {
         (z.eligible?'':'<p>本区仅显示参考范围。'+escape((props.spatial_limitations||[]).join(' '))+'</p>')+'<label>查看过境日<select data-pass>'+
         options(choices,'scene_id',r=>r.date+' · '+r.resolution_m+' m')+'</select></label><div data-stats></div>';
       const pass=box.querySelector('[data-pass]');
+      if(choices.some(r=>r.scene_id===passId))pass.value=passId;
       function observe(){
+        passId=pass.value;
+        saveSelection();
         const r=choices.find(row=>row.scene_id===pass.value);
         box.querySelector('[data-stats]').innerHTML= r?'<div class="west-stats">'+
           cell('有效地表面积',num(r.quality.valid_ha)+' ha')+cell('缺测面积',num(r.quality.missing_ha)+' ha')+
@@ -197,7 +208,6 @@ export async function mountWestMine(view, api, current) {
     };
     zoneSelect.onchange=renderZone;layerSelect.onchange=changeLayer;
     renderZone();renderValidation(el.querySelector('[data-validation]'),study.validation);
-    if(layers.length)layerSelect.value=coverLayers.find(m=>m.date==='2025-07-11')?.id||study.maps.find(m=>m.id==='msavi2')?.id||layers[0].id;
     await changeLayer();
   }catch(error){if(current())view.textContent='西露天矿观测读取失败：'+error.message;}
 }
