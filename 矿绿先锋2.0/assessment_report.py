@@ -36,11 +36,21 @@ def route_professional(app, method, path, params):
         raise RouteNotFound("评估接口不存在")
     if domain == "report" and method == "GET":
         if action in ("summary", "document", "preview"):
-            dossier = build_dossier(app, params)
+            dossier = build_dossier(app, params, allow_period_fallback=action == "preview" and params.get("fallback_period") == "1")
             if action == "document":
                 return ReportDocument(document(dossier).encode("utf-8"), "text/html; charset=utf-8")
             if action == "preview":
-                return {**{k: dossier[k] for k in ("settings", "zones", "units", "periods")},
+                optical = dossier["optical"] or {}
+                support = dossier["unit_inspection"] or dossier["inspection_period"] or {}
+                return {**{k: dossier[k] for k in ("settings", "zones", "units", "periods", "before", "after", "scope")},
+                        "snap": optical.get("methods", {}).get("snap"),
+                        "change_pp": dossier["thresholds"]["change_pp"],
+                        "spectral": {key: support.get(key) for key in
+                                     ("observed_ha", "increase_candidate_ha", "decrease_candidate_ha")},
+                        "map_patches": [{"category": f["properties"]["category"], "geometry": f["geometry"]}
+                                        for f in dossier["patches"]],
+                        "cover_pair_id": optical.get("id"),
+                        "inspection_period_id": (dossier["inspection_period"] or {}).get("period_id"),
                         "html": document(dossier)}
             return dossier
     if domain == "field":
@@ -77,7 +87,7 @@ def choices(remote_rows, periods):
     return choices_by_id
 
 
-def build_dossier(app, params):
+def build_dossier(app, params, *, allow_period_fallback=False):
     zones = source_zones(app)
     zone_id = params.get("zone_id", "west-28-5")
     feature = next((f for f in zones if f["properties"]["id"] == zone_id), None)
@@ -109,7 +119,9 @@ def build_dossier(app, params):
     default = "opt-summer_2021_2025" if "opt-summer_2021_2025" in lookup else next(iter(lookup), None)
     key = params.get("period", default)
     if key is not None and key not in lookup:
-        raise ValueError("所选范围没有这个时段")
+        if not allow_period_fallback:
+            raise ValueError("所选范围没有这个时段")
+        key = default
     before, after, optical_row, period = lookup.get(key, ([], [], None, None))
     if optical_row is None and has_cover(before, after):
         optical_row = route_professional(app, "GET", "/api/pro/remote/comparison",

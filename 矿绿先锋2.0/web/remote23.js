@@ -11,9 +11,9 @@ const table = (head, rows) => '<div class="remote-table"><table><thead><tr>' +
   rows.map(row => '<tr>' + row.map(value => '<td>' + esc(value) + '</td>').join('') + '</tr>').join('') +
   '</tbody></table></div>';
 const detail = (name, content) => '<details><summary>' + esc(name) + '</summary>' + content + '</details>';
-const metric = (label, value) => '<div><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong></div>';
+const metric = (label, value, unit = 'ha') => '<div><span>' + esc(label) + '</span><strong>' +
+  (value == null ? '—' : (unit === 'pp' && value > 0 ? '+' : '') + num(value) + ' <small>' + unit + '</small>') + '</strong></div>';
 const area = value => value == null ? '—' : num(value) + ' ha';
-const pp = value => value == null ? '—' : num(value) + ' 个百分点';
 const mapColors = [[116,128,138,255], [78,177,110,255], [235,122,92,255], [211,205,165,255]];
 const query = request => new URLSearchParams(request).toString();
 const styles = `<style>
@@ -47,7 +47,7 @@ const styles = `<style>
 
 function drawMap(canvas, data, layer) {
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#172833';
+  ctx.fillStyle = '#0a1929';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (!data.width || !data.layers?.[layer]) return;
   const raster = document.createElement('canvas');
@@ -70,7 +70,8 @@ function drawMap(canvas, data, layer) {
   rc.putImageData(image, 0, 0);
   const scale = Math.min((canvas.width - 34) / data.width, (canvas.height - 40) / data.height);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(raster, (canvas.width - data.width * scale) / 2, 18, data.width * scale, data.height * scale);
+  ctx.drawImage(raster, (canvas.width - data.width * scale) / 2, (canvas.height - data.height * scale) / 2,
+    data.width * scale, data.height * scale);
   const metres = data.width >= 35 ? 100 : 30;
   ctx.strokeStyle = '#e8f2f4';
   ctx.fillStyle = '#e8f2f4';
@@ -213,7 +214,7 @@ function validationView(result, methods) {
       result.excluded.map(row => [row.row, row.sample_id, row.reason]))) : '');
 }
 
-export async function mountRemote(view, api, isCurrent = () => true) {
+export async function mountRemote(view, api, isCurrent, route) {
   view.innerHTML = '<p role="status">正在读取西露天矿原生遥感产品…</p>';
   let study;
   let units;
@@ -227,11 +228,16 @@ export async function mountRemote(view, api, isCurrent = () => true) {
   if (!isCurrent()) return;
   view.innerHTML = styles + `<section class="remote23">
     <header><h2>地表绿量与变化</h2><p class="remote-note">按同一地面足迹比较原生 10 m 覆盖度，核对缺测、增损、物候和方法差异。</p></header>
-    <fieldset><legend>评估范围</legend><div class="remote-tools">
-      <label>参考分区或已登记监测边界<select data-r="zone"></select></label>
-      <label>上传评估边界<input type="file" accept=".geojson,.json" data-r="geometry"></label>
-      <button data-r="upload" type="button">计算 GeoJSON</button></div><p data-r="notice" role="status"></p>
-    </fieldset>
+    <div class="remote-filters">
+      <div class="remote-tools">
+        <label>参考分区或已登记监测边界<select data-r="zone"></select></label>
+        <div data-r="dates"></div>
+      </div>
+      <details class="remote-upload"><summary>上传评估边界</summary><div class="remote-tools">
+        <label>选择 GeoJSON 文件<input type="file" accept=".geojson,.json" data-r="geometry"></label>
+        <button data-r="upload" type="button">计算 GeoJSON</button></div>
+      </details><p data-r="notice" role="status"></p>
+    </div>
     <section data-r="result"></section>
     <fieldset data-r="verification"><legend>独立参考核验</legend>
       <p class="remote-note">随包同期现场或正射有效样本 ${study.reference.independent_pairs} 个。上传参考应覆盖完整的 10 m 像元足迹，使用有日期及来源的现场测量或高分同期正射判读。</p>
@@ -250,7 +256,7 @@ export async function mountRemote(view, api, isCurrent = () => true) {
   </section>`;
   const at = name => view.querySelector('[data-r="' + name + '"]');
   at('phenology').addEventListener('toggle', () => {
-    if (at('phenology').open && !at('phenology-body').childElementCount) {
+    if (isCurrent() && at('phenology').open && !at('phenology-body').childElementCount) {
       mountPhenology(at('phenology-body'), api, isCurrent);
     }
   });
@@ -261,12 +267,23 @@ export async function mountRemote(view, api, isCurrent = () => true) {
   let verificationPair = study.default_pair_id;
   let selectionToken = 0;
   let mapToken = 0;
+  let comparisonToken = 0;
   const design = study.zones.map(item => [item.id, item.name]);
   const plots = (units.units || []).filter(item => item.geometry).map(item =>
     ['unit:' + (item.id || item.unit_id), '监测边界 · ' + item.name]);
   const sourceNames = Object.fromEntries((units.sources || []).map(item => [item.id, item.title]));
   at('zone').innerHTML = options([...design, ...plots]);
-  at('zone').value = design.find(row => row[0] === 'south-w500-e3000')?.[0] || design[0][0];
+  const requested = route.params.get('unit_id') ? 'unit:' + route.params.get('unit_id') : route.params.get('zone_id');
+  const initialZone = [...design,...plots].some(([id]) => id === requested) ? requested : null;
+  at('zone').value = initialZone || design.find(row => row[0] === 'south-w500-e3000')?.[0] || design[0][0];
+  let initialPair = route.params.get('pair_id');
+  let layer = ['before','after'].includes(route.params.get('layer')) ? route.params.get('layer') : 'change';
+
+  function saveSelection(pair) {
+    if (currentRequest.geojson) return;
+    const scope = currentRequest.unit_id ? {unit_id:currentRequest.unit_id} : {zone_id:currentRequest.zone_id};
+    route.saveRoute({...scope, pair_id:pair ?? '', layer});
+  }
 
   async function renderMap(pair, layer) {
     const token = ++mapToken;
@@ -284,7 +301,10 @@ export async function mountRemote(view, api, isCurrent = () => true) {
     }
   }
 
-  function render() {
+  async function render(requestedPair) {
+    const scopeToken = selectionToken;
+    const pairToken = ++comparisonToken;
+    at('verify-window').textContent = '';
     const saved = zone.validation;
     at('validation').innerHTML = saved ? '<p>最近归档 ' + esc(saved.created.slice(0, 10)) +
       ' · ' + saved.matched_samples + ' 个配对 · 过境日期 ' + esc(saved.matched_dates.join('、')) +
@@ -293,26 +313,29 @@ export async function mountRemote(view, api, isCurrent = () => true) {
       try {
         const data = currentRequest.geojson ? await api(endpoint + 'validation', currentRequest) :
           await api(endpoint + 'validation?' + query(currentRequest));
-        if (isCurrent() && data.runs[0]) at('validation').innerHTML = validationView(data.runs[0], study.methods);
+        if (isCurrent() && scopeToken === selectionToken && data.runs[0]) at('validation').innerHTML = validationView(data.runs[0], study.methods);
       } catch (error) {
-        if (isCurrent()) at('validation').textContent = error.message;
+        if (isCurrent() && scopeToken === selectionToken) at('validation').textContent = error.message;
       }
     };
-    at('verification').disabled = !zone.comparisons?.length || !zone.scope_ha;
+    at('verification').disabled = true;
     if (!zone.comparisons.length) {
       at('result').innerHTML = '<h3>' + esc(zone.name) + '</h3><p>' + esc(zone.status) + '</p>';
+      saveSelection('');
       return;
     }
-    at('result').innerHTML = '<h3>' + esc(zone.name) + '</h3><p class="remote-note">' +
+    const scopeNote = '<h3>' + esc(zone.name) + '</h3><p class="remote-note">' +
       esc(zone.scope_type) + (sourceNames[zone.source_id] ? ' · 边界来源 ' + esc(sourceNames[zone.source_id]) : '') +
       ' · 水平投影几何 ' + area(zone.projected_geometry_ha) + ' · 归档网格内像元中心计 ' +
       area(zone.scope_ha) + ' · 归档网格外几何 ' + area(zone.outside_archive_geometry_ha) +
-      '</p><div class="remote-tools"><label>时间对照<select data-r="pair">' +
-      options(zone.comparisons.map(item => [item.id, item.label])) +
+      '</p>';
+    at('dates').innerHTML = '<label>时间对照<select data-r="pair">' +
+      options([['','请选择时间对照'],...zone.comparisons.map(item => [item.id, item.label])]) +
       '</select></label><label>自选基期<select data-r="before">' +
       options(study.scenes.map(item => [item.date, item.date])) + '</select></label>' +
       '<label>自选评估期<select data-r="after">' + options(study.scenes.map(item => [item.date, item.date])) +
-      '</select></label><button data-r="custom" type="button">计算两景</button></div><div data-r="pair-result"></div>' +
+      '</select></label><button data-r="custom" type="button">计算两景</button>';
+    at('result').innerHTML = '<div data-r="pair-result"></div>' + scopeNote +
       detail('逐景覆盖分布', sceneDetails(zone, study.methods)) +
       detail('原生影像质量与缺测', qualityDetails(zone)) +
       detail('年度与物候序列的固定共同足迹', phenologyDetails(zone)) +
@@ -320,33 +343,53 @@ export async function mountRemote(view, api, isCurrent = () => true) {
       detail('跨季与后续同季保持', remaining(zone)) +
       detail('Landsat 年度地类跨源对照', landsatDetails(zone));
     const drawPair = pair => {
+      saveSelection(pair.id);
+      at('before').value = pair.before_dates[0];
+      at('after').value = pair.after_dates.at(-1);
+      const preset = zone.comparisons.some(item => item.id === pair.id);
+      at('pair').options[0].textContent = preset ? '请选择时间对照' : '自选时段';
+      at('pair').value = preset ? pair.id : '';
+      const singlePair = pair.before_dates.length === 1 && pair.after_dates.length === 1;
+      at('verification').disabled = !zone.scope_ha;
+      at('plan').disabled = at('verify').disabled = !singlePair;
+      verificationPair = pair.id;
+      at('verify-window').textContent = singlePair
+        ? '双期抽样与误差采用 ' + pair.before_dates[0] + ' 和 ' + pair.after_dates[0] +
+          ' 的共同足迹。独立参考采集日期与卫星过境最多相差 3 日。'
+        : '此对照包含多景合成。抽样和盖度误差核验需要前后各一景，请选择单景日期对。';
       const x = pair.methods.snap;
-      const paired = pair.before_dates.length === 1 && pair.after_dates.length === 1 ? pair : zone.comparisons[0];
-      verificationPair = paired.id;
-      at('verify-window').textContent = '双期抽样与误差采用 ' + paired.before_dates[0] + ' 和 ' + paired.after_dates[0] +
-        ' 的共同足迹。独立参考采集日期与卫星过境最多相差 3 日。';
       const last = zone.observations.find(s => s.date === pair.after_dates.at(-1))?.methods.snap;
-      at('pair-result').innerHTML = '<p class="remote-note">前期 ' + esc(pair.before_dates.join('、')) +
-        ' · 后期 ' + esc(pair.after_dates.join('、')) + ' · 固定足迹日期 ' +
-        esc(pair.footprint_dates.slice().sort().join('、')) + '</p><div class="remote-metrics">' +
-        metric('共同面积', area(x.common_ha)) + metric('缺测面积', area(x.missing_ha)) +
-        metric('平均变化', pp(x.delta.mean)) + metric('增加 ≥10 pp', area(x.gain_ha)) +
-        metric('损失 ≤−10 pp', area(x.loss_ha)) + metric('稳定', area(x.stable_ha)) +
-        '</div><div class="remote-grid"><section><label>地图图层<select data-r="layer">' +
+      const dateNote = '<p class="remote-note">基期 ' + esc(pair.before_dates.join('、')) +
+        ' · 评估期 ' + esc(pair.after_dates.join('、')) + ' · 固定足迹日期 ' +
+        esc(pair.footprint_dates.slice().sort().join('、')) + '</p>';
+      const metrics = '<div class="remote-metrics" aria-label="盖度统计 · 10 m">' +
+        metric('共同有效面积', x.common_ha) + metric('缺测面积', x.missing_ha) +
+        metric('平均变化', x.delta.mean, 'pp') + metric('增加 ≥ 10 pp', x.gain_ha) +
+        metric('损失 ≤ −10 pp', x.loss_ha) + metric('稳定面积', x.stable_ha) +
+        '</div>';
+      at('pair-result').innerHTML = metrics +
+        '<div class="remote-grid"><section><div class="remote-map-head"><h3>覆盖变化图 · 10 m</h3><label>图层<select data-r="layer">' +
         options([['change','增损与缺测'],['before','前期覆盖度'],['after','后期覆盖度']]) +
-        '</select></label><canvas data-r="map" width="640" height="335" aria-label="选定范围的 SNAP FCOVER 增损和缺测栅格"></canvas>' +
+        '</select></label></div><canvas data-r="map" width="640" height="335" aria-label="选定范围的 SNAP FCOVER 增损和缺测栅格"></canvas>' +
         '<p class="remote-note" data-r="map-status" role="status"></p>' +
-        '<div class="remote-legend" data-r="legend"></div></section><section><h3>' +
-        esc(pair.after_dates.at(-1)) + ' 覆盖度分布（ha）</h3>' +
+        '<div class="remote-legend" data-r="legend"></div></section><section><h3>覆盖度分布<span class="panel-count">' +
+        esc(pair.after_dates.at(-1)) + ' · ha</span></h3>' +
         histogram(last, study.thresholds.histogram_cutpoints_pct) +
-        '<p>逐景低覆盖 ' + area(last?.low_cover_ha) + '，逐景缺测 ' + area(last?.missing_ha) +
-        '。</p><p>共同足迹低覆盖面积 ' + area(x.before_low_cover_ha) + ' → ' + area(x.after_low_cover_ha) +
-        '。</p><p>共同范围内估算的绿色投影面积共增加 ' + area(x.gain_cover_ha) +
-        '、损失 ' + area(x.loss_cover_ha) + '，净变化 ' + area(x.net_cover_ha) + '。</p></section></div>' +
+        '<dl class="remote-breakdown">' +
+        '<div><dt>逐景低覆盖</dt><dd>' + area(last?.low_cover_ha) + '</dd></div>' +
+        '<div><dt>逐景缺测</dt><dd>' + area(last?.missing_ha) + '</dd></div>' +
+        '<div><dt>共同足迹低覆盖</dt><dd>' + area(x.before_low_cover_ha) + ' → ' + area(x.after_low_cover_ha) + '</dd></div>' +
+        '</dl><h3>绿色投影面积<span class="panel-count">共同范围 · 估算值</span></h3>' +
+        '<dl class="remote-breakdown">' +
+        '<div><dt>增加</dt><dd class="gain">' + area(x.gain_cover_ha) + '</dd></div>' +
+        '<div><dt>损失</dt><dd class="loss">' + area(x.loss_cover_ha) + '</dd></div>' +
+        '<div><dt>净变化</dt><dd>' + (x.net_cover_ha > 0 ? '+' : '') + area(x.net_cover_ha) + '</dd></div>' +
+        '</dl></section></div>' + dateNote +
         detail('覆盖模型与两期分布', compareDetails(pair, study.methods)) +
         detail('同足迹方法差异与地形校正', differenceDetails(pair, study.methods));
       const showLayer = () => {
-        const layer = at('layer').value;
+        layer = at('layer').value;
+        saveSelection(pair.id);
         const legend = layer === 'change' ?
           ['缺测', '增加', '损失', '稳定'].map((name, i) => [name, 'rgb(' + mapColors[i].slice(0, 3).join(',') + ')']) :
           [['缺测','#74808a'],['0%','#ae7e4d'],['100%','#36c96c']];
@@ -354,31 +397,71 @@ export async function mountRemote(view, api, isCurrent = () => true) {
           '"></i>' + name + '</span>').join('');
         renderMap(pair, layer);
       };
+      at('layer').value = layer;
       at('layer').onchange = showLayer;
       showLayer();
     };
     at('before').value = zone.comparisons[0].before_dates[0];
     at('after').value = zone.comparisons[0].after_dates[0];
-    at('custom').onclick = async () => {
-      const expected = selectionToken;
+    function clearPair(message) {
+      ++mapToken;
+      at('verification').disabled = true;
+      at('verify-window').textContent = '';
+      at('pair-result').textContent = message;
+    }
+    async function compute(pair_id, expected) {
+      const current = () => isCurrent() && scopeToken === selectionToken && expected === comparisonToken;
+      at('notice').textContent = '';
+      clearPair('正在计算两景的共同足迹…');
       try {
-        const pair_id = 'custom:' + at('before').value + ':' + at('after').value;
-        const params = {...currentRequest, pair_id};
-        const pair = params.geojson ? await api(endpoint + 'comparison', params) :
-          await api(endpoint + 'comparison?' + query(params));
-        if (isCurrent() && expected === selectionToken) drawPair(pair);
+        const parameters = {...currentRequest, pair_id};
+        const pair = parameters.geojson ? await api(endpoint + 'comparison', parameters) :
+          await api(endpoint + 'comparison?' + query(parameters));
+        if (current()) drawPair(pair);
       } catch (error) {
-        if (isCurrent()) at('notice').textContent = error.message;
+        if (!current()) return;
+        saveSelection('');
+        clearPair(error.message);
+      }
+    }
+    at('custom').onclick = () => {
+      at('pair').value = '';
+      return compute('custom:' + at('before').value + ':' + at('after').value, ++comparisonToken);
+    };
+    at('pair').onchange = () => {
+      ++comparisonToken;
+      const pair = zone.comparisons.find(item => item.id === at('pair').value);
+      if (pair) drawPair(pair);
+      else {
+        at('pair').options[0].textContent = '请选择时间对照';
+        saveSelection('');
+        clearPair('请选择时间对照，或计算自选两景。');
       }
     };
-    at('pair').onchange = () => drawPair(zone.comparisons.find(item => item.id === at('pair').value));
-    at('pair').onchange();
+    if (requestedPair?.startsWith('custom:')) await compute(requestedPair, pairToken);
+    else if (requestedPair === null) drawPair(zone.comparisons[0]);
+    else {
+      const pair = zone.comparisons.find(item => item.id === requestedPair);
+      if (pair) drawPair(pair);
+      else {
+        saveSelection('');
+        clearPair('当前范围没有对应的覆盖对照，请选择时间对照或自选两景。');
+      }
+    }
   }
 
   async function select() {
     const token = ++selectionToken;
     ++mapToken;
+    ++comparisonToken;
+    at('verification').disabled = true;
+    at('verify-window').textContent = '';
+    at('validation').replaceChildren();
+    at('dates').replaceChildren();
+    at('result').textContent = '正在读取评估范围…';
     at('notice').textContent = '';
+    const requestedPair = initialPair;
+    initialPair = null;
     const id = at('zone').value;
     const prefix = id.split(':')[0];
     try {
@@ -395,9 +478,9 @@ export async function mountRemote(view, api, isCurrent = () => true) {
         currentRequest = {zone_id:id};
         zone = study.zones.find(item => item.id === id);
       }
-      render();
+      await render(requestedPair);
     } catch (error) {
-      if (isCurrent() && token === selectionToken) at('notice').textContent = error.message;
+      if (isCurrent() && token === selectionToken) at('result').textContent = error.message;
     }
   }
 
@@ -421,27 +504,30 @@ export async function mountRemote(view, api, isCurrent = () => true) {
   const planSettings = () => ({...currentRequest, pair_id:verificationPair,
     per_stratum:Number(at('size').value), seed:Number(at('seed').value)});
   at('plan').onclick = async () => {
+    const expected = comparisonToken;
     try {
       const data = await api(endpoint + 'sampling', planSettings());
-      if (!isCurrent()) return;
+      if (!isCurrent() || expected !== comparisonToken) return;
       if (!data.rows.length) throw Error('当前两期没有共同有效像元。');
       csvDownload(data.rows, '西露天矿-' + zone.id + '-' + data.pair_id.replaceAll(':', '-') + '-分层抽样.csv');
       at('validation').textContent = '抽中 ' + data.rows.length + ' 个像元。可抽样面积 ' +
         area(data.population_ha) + '，共同足迹外 ' + area(data.unobserved_ha) + '。';
     } catch (error) {
-      if (isCurrent()) at('validation').textContent = error.message;
+      if (isCurrent() && expected === comparisonToken) at('validation').textContent = error.message;
     }
   };
   at('verify').onclick = async () => {
+    const expected = comparisonToken;
     try {
       const file = at('csv').files[0];
       if (!file) throw Error('请选择已填写的 UTF-8 样本 CSV。');
-      const expected = selectionToken;
-      const data = await api(endpoint + 'validate', {...planSettings(), samples_csv:await file.text(),
-        use_sampling_plan:at('designed').checked});
-      if (isCurrent() && expected === selectionToken) at('validation').innerHTML = validationView(data, study.methods);
+      const parameters = {...planSettings(), use_sampling_plan:at('designed').checked};
+      const samples_csv = await file.text();
+      if (!isCurrent() || expected !== comparisonToken) return;
+      const data = await api(endpoint + 'validate', {...parameters, samples_csv});
+      if (isCurrent() && expected === comparisonToken) at('validation').innerHTML = validationView(data, study.methods);
     } catch (error) {
-      if (isCurrent()) at('validation').textContent = error.message;
+      if (isCurrent() && expected === comparisonToken) at('validation').textContent = error.message;
     }
   };
   await select();

@@ -158,6 +158,14 @@ def verify(root=ROOT):
         p = report["inspection_period"]
         require(p and abs(p["decrease_candidate_ha"] - 15.3874) < .001, "未取到本时段的20米斑块")
         require(p["before_date"] == report["before"][0] and p["after_date"] == report["after"][0], "报告误用了其他日期的地图")
+        preview = api.get("/api/pro/report/preview", zone_id=SOUTH, period=SOUTH_PERIOD)
+        require(preview["settings"] == report["settings"] and preview["scope"] == report["scope"]
+                and preview["snap"] == r["methods"]["snap"] and preview["change_pp"] == report["thresholds"]["change_pp"],
+                "简报预览的范围、盖度或阈值与导出证据不一致")
+        areas = ("observed_ha", "increase_candidate_ha", "decrease_candidate_ha")
+        patches = [{"category": f["properties"]["category"], "geometry": f["geometry"]} for f in report["patches"]]
+        require(preview["spectral"] == {key: p[key] for key in areas} and preview["map_patches"] == patches,
+                "简报地图的光谱统计或斑块与导出证据不一致")
         require(not any(row.get("id", "").startswith("demo-") for row in report["field_observations"]),
                 "演示观测泄入正式简报")
         study = api.get("/api/pro/remote/phenology")

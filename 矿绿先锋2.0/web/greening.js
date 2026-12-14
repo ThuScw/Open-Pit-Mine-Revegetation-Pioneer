@@ -107,8 +107,12 @@ function drawMap(canvas, map, geometry, layer, sceneIndex = 0) {
   const midpoint = (south + north) / 2;
   const lonScale = Math.max(0.01, Math.cos(midpoint * Math.PI / 180));
   const w = canvas.width, h = canvas.height;
-  const scale = Math.min((w - 116) / Math.max((east - west) * lonScale, 1e-8),
-    (h - 84) / Math.max(north - south, 1e-8));
+  // Leave room for complete latitude labels and a separate line for the scale bar.
+  ctx.font = '14px system-ui,sans-serif';
+  const latitudeWidth = Math.max(...[north, south].map(lat => ctx.measureText(coordinate(lat, true)).width));
+  const side = Math.max(58, Math.ceil(latitudeWidth) + 14);
+  const scale = Math.min((w - 2 * side) / Math.max((east - west) * lonScale, 1e-8),
+    (h - 114) / Math.max(north - south, 1e-8));
   const project = ([lon, lat]) => [w / 2 + (lon - (west + east) / 2) * lonScale * scale,
     h / 2 - (lat - midpoint) * scale];
   const [left, top] = project([west, north]);
@@ -170,13 +174,14 @@ function drawMap(canvas, map, geometry, layer, sceneIndex = 0) {
   ctx.lineWidth = 1;
   ctx.strokeRect(left, top, right - left, bottom - top);
   ctx.fillStyle = '#dcecf3';
-  ctx.font = '13px system-ui,sans-serif';
+  const longitudeGap = Math.max(...[west,east].map(lon => ctx.measureText(coordinate(lon, false)).width)) + 10;
+  const offset = Math.max(0, (longitudeGap - (right - left)) / 2);
   ctx.textAlign = 'center';
-  ctx.fillText(coordinate(west, false), left, bottom + 18);
-  ctx.fillText(coordinate(east, false), right, bottom + 18);
+  ctx.fillText(coordinate(west, false), left - offset, bottom + 21);
+  ctx.fillText(coordinate(east, false), right + offset, bottom + 21);
   ctx.textAlign = 'right';
-  ctx.fillText(coordinate(north, true), left - 5, top - 9);
-  ctx.fillText(coordinate(south, true), left - 5, bottom);
+  ctx.fillText(coordinate(north, true), left - 7, top + 5);
+  ctx.fillText(coordinate(south, true), left - 7, bottom);
   ctx.textAlign = 'center';
   ctx.font = 'bold 17px system-ui,sans-serif';
   ctx.fillText('↑ N', w - 28, 29);
