@@ -55,6 +55,8 @@ def shipped_files():
     # Product code, tests and release documentation live in known directories. Local operator
     # records, cache files and imported case material outside the public products stay private.
     patterns = ("*.py","tools/*.py","tests/test_*.py","web/*.css","web/*.js","docs/2.2*",
+                "复算与审核.md","data/coverage/*.json","data/coverage/*.csv","data/coverage/*.tif",
+                "data/coverage/briefs/*.json","data/xilutian21/worldcover2020.tif",
                 "验证矿绿先锋2.2.cmd","验证记录/2.2离线验收.json")
     for pattern in patterns:
         names.update(p.relative_to(APP).as_posix() for p in APP.glob(pattern) if p.is_file())

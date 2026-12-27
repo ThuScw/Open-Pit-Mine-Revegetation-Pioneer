@@ -71,16 +71,12 @@ def _save_plot(app, plot, files):
 
 def run(state=None, plot_id=None):
     app = App(state=state)
-    manifest = json.loads((ROOT / 'data/source_manifest.json').read_text(encoding='utf-8'))
-    src = ROOT / manifest['raw_crops']
     plots = [app.plot(plot_id)] if plot_id else [p for p in app.plots() if p['kind'] == 'restoration']
     if not plots:
         print('导入工程边界后可计算地块观测，也可用 --plot 选择观测区。')
         return
-    files = sorted(src.glob('*.tif')) + sorted((ROOT / 'data/imported').glob('*/scene.json'))
-    if not files:
-        raise ValueError(f'请连接来源影像目录：{src}')
     for plot in plots:
+        files = [path for _, path in app.green.inventory(plot)]
         rows = _save_plot(app, plot, files)
         print(plot['name'], len(rows), '景', sum(r['ndvi'] is not None for r in rows), '次有效观测')
 

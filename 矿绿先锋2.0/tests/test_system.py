@@ -50,6 +50,10 @@ class WorkflowTests(unittest.TestCase):
   base='http://127.0.0.1:'+str(s.server_port);opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
   try:
    with opener.open(base+'/api/export?as_of=2023-07-01') as r:self.assertEqual(json.load(r)['as_of'],'2023-07-01')
+   for script in ['app.js?v=221','brief.js','phenology23.js','remote23.js']:
+    with opener.open(base+'/'+script) as r:
+     self.assertEqual(r.headers.get_content_type(),'text/javascript')
+     self.assertEqual(r.headers['X-Content-Type-Options'],'nosniff')
    for headers in [{'Content-Type':'application/json'},{'X-Ecology-Token':self.app.token,'Origin':'https://unrelated.example'}]:
     with self.assertRaises(urllib.error.HTTPError) as e:opener.open(urllib.request.Request(base+'/api/tasks',data=b'{"plot_id":"G1"}',headers=headers))
     self.assertEqual(e.exception.code,403)

@@ -1,4 +1,5 @@
-import {mineBasemap, mineImagePoint} from './mine-basemap.js';
+import {gridSwitch,drawGrids,drawZones} from './regions.js';
+import {mineBasemap, mineImagePoint, photoFor, photoOptions} from './mine-basemap.js';
 
 const {northwest, northeast} = mineBasemap;
 const patchColors = {
@@ -29,7 +30,8 @@ export function mountBriefMap(summary, data) {
   let width = 1;
   let height = 1;
   let ratio = 1;
-  let zoom = 1;
+  let zoom = data.local ? 3.5 : 1;
+  canvas.style.touchAction = zoom>1 ? 'none' : '';
   let panX = 0;
   let panY = 0;
   let pointer = null;
@@ -61,7 +63,9 @@ export function mountBriefMap(summary, data) {
     const imageWidth = image.naturalWidth * scale;
     const imageHeight = image.naturalHeight * scale;
     const [focusX, focusY] = center ? imagePoint(center) : [image.naturalWidth / 2, image.naturalHeight / 2];
-    const x = Math.max(width - imageWidth, Math.min(0, width * 0.53 - focusX * scale + panX));
+    // Some design outlines extend beyond the east edge of the satellite crop.
+    const eastLimit=points.reduce((x,p)=>Math.max(x,imagePoint(p)[0]+5),image.naturalWidth);
+    const x = Math.max(width - eastLimit*scale, Math.min(0, width * 0.53 - focusX * scale + panX));
     const y = Math.max(height - imageHeight, Math.min(0, height * 0.64 - focusY * scale + panY));
     ctx.translate(x, y);
     ctx.scale(scale, scale);
@@ -70,6 +74,7 @@ export function mountBriefMap(summary, data) {
     ctx.fillRect(0, 0, image.naturalWidth, image.naturalHeight);
 
     if (showAnalysis) {
+      drawZones(ctx,imagePoint,data.settings.zone_id,.85/scale,false);
       const boundary = trace(scope);
       ctx.fillStyle = '#24352d3d';
       ctx.fill(boundary, 'evenodd');
@@ -81,11 +86,20 @@ export function mountBriefMap(summary, data) {
         ctx.fill(path, 'evenodd');
         ctx.stroke(path);
       }
-      ctx.strokeStyle = '#f1f3e8';
+      ctx.strokeStyle = '#ffe48b';
       ctx.lineWidth = 1.6 / scale;
       ctx.stroke(boundary);
+      if(data.local){
+        ctx.fillStyle='#62ffd4';
+        for(const xy of data.local.points){
+          ctx.beginPath();
+          ctx.arc(...imagePoint(xy),1.65/scale,0,2*Math.PI);
+          ctx.fill();
+        }
+      }
     }
 
+    drawGrids(ctx,imagePoint,1/scale);
     const metresPerPixel = 111320 * Math.cos(northwest[1] * Math.PI / 180) *
       (northeast[0] - northwest[0]) / imageWidth;
     const metres = [50, 100, 250, 500, 1000].filter(value => value / metresPerPixel <= 78).at(-1) ?? 50;
@@ -94,21 +108,30 @@ export function mountBriefMap(summary, data) {
   }
 
   function zoomBy(factor) {
-    zoom = Math.max(1, Math.min(3.5, zoom * factor));
+    zoom = Math.max(1, Math.min(data.local ? 7 : 3.5, zoom * factor));
     canvas.style.touchAction = zoom > 1 ? 'none' : '';
     draw();
   }
 
   function reset() {
     panX = panY = 0;
-    zoom = 1;
-    canvas.style.touchAction = '';
+    zoom = data.local ? 3.5 : 1;
+    canvas.style.touchAction = zoom>1 ? 'none' : '';
     draw();
   }
 
+  const dates = [...data.after,...data.before].filter(day=>photoFor(day));
+  const representative = data.local?.comparison.pairs.slice().sort((a,b)=>b.n-a.n).find(p=>photoFor(p.after));
+  const analysisPhoto = (representative && photoFor(representative.after)) || data.after.length === 1 && photoFor(data.after[0]) || photoFor(mineBasemap.date);
+  const photos = summary.querySelector('[data-photo]');
+  photos.innerHTML = photoOptions(analysisPhoto.date, dates);
   const layers = [...summary.querySelectorAll('[data-layer]')];
   for (const layer of layers) layer.onclick = () => {
     showAnalysis = layer.dataset.layer === 'analysis';
+    if (showAnalysis && photos.value !== analysisPhoto.id) {
+      photos.value = analysisPhoto.id;
+      image.src = analysisPhoto.url;
+    }
     layers.forEach(item => item.setAttribute('aria-pressed', String(item === layer)));
     legend.classList.toggle('brief-legend-off', !showAnalysis);
     draw();
@@ -145,6 +168,7 @@ export function mountBriefMap(summary, data) {
     event.preventDefault();
   };
 
+  gridSwitch(summary.querySelector('.brief-grid-bar'),draw);
   const observer = new ResizeObserver(([entry]) => {
     ({width, height} = entry.contentRect);
     if (!width || !height) return;
@@ -155,7 +179,12 @@ export function mountBriefMap(summary, data) {
   });
   observer.observe(canvas);
   image.onload = draw;
-  image.src = mineBasemap.url;
+  photos.onchange = () => {
+    const selected = photoFor(photos.value);
+    if (selected !== analysisPhoto) layers.find(button=>button.dataset.layer==='satellite').click();
+    image.src = selected.url;
+  };
+  image.src = analysisPhoto.url;
 
   return () => {
     observer.disconnect();

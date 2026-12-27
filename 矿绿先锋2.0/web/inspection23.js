@@ -1,17 +1,18 @@
-import {drawMineBasemap, mineBasemap} from './mine-basemap.js';
+import {zonePicker,gridSwitch,drawGrids,drawZones} from './regions.js';
+import {drawMineBasemap, mineBasemap, photoFor} from './mine-basemap.js';
 
 const base = '/api/pro/inspection/';
 const html = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = (value, digits = 2) => value == null ? '—' : Number(value).toFixed(digits);
 const percent = value => value == null ? '—' : `${num(value * 100, 1)}%`;
 const category = {increase:'增强候选', decrease:'减弱候选', unsupported:'缺测范围'};
-const routeNames = {field_check:'可现场复核', observe:'需补观测', reference:'可供参考'};
+const routeNames = {field_check:'现场复核', observe:'补充观测', reference:'对照斑块'};
 const actions = {observe:'补充观测', field_check:'现场复核', revisit:'复访'};
 const conclusions = {observed_change:'观察到候选变化', not_observed:'未观察到候选变化', uncertain:'证据不足'};
 const outcome = {unknown:'无法判定', positive:'检出减弱变化', negative:'未检出减弱变化'};
-const factors = {area:'面积', amplitude:'信号幅度', independent_repetition:'不共用日期的重现', date_match:'期内季节日匹配', red_edge_support:'红边覆盖', direction_conflict:'反向证据扣分'};
+const factors = {area:'面积', amplitude:'信号幅度', independent_repetition:'其他日期复现', date_match:'季节相近度', red_edge_support:'红边覆盖', direction_conflict:'反向变化'};
 const phase = {spring:'春季',summer:'夏季',autumn:'秋季'};
-const scope = {adjacent:'连续对照',fixed_2021_2025:'固定基期',published_latest_map:'既有最近一期地图',observation_gap:'待补时段',all_eligible_pairs:'即时复算'};
+const scope = {adjacent:'连续对照',fixed_2021_2025:'固定基期',published_latest_map:'最新地图',archived:'历史对照',archived:'历史对照',observation_gap:'待补时段',all_eligible_pairs:'自选对照'};
 const routeRank = {field_check:0,observe:1,reference:2};
 const today = () => new Date().toLocaleDateString('sv-SE');
 const params = object => `?${new URLSearchParams(object)}`;
@@ -62,7 +63,9 @@ function renderMap(canvas, zone, features, selected, basemap, onPick) {
     ctx.fillStyle = '#101c2740';
     ctx.fillRect(0,0,canvas.width,canvas.height);
   }
-  ctx.strokeStyle = '#f1f7d9';
+  drawZones(ctx,screen,zone.zone_id || zone.id,.9,false);
+  drawGrids(ctx,screen,1.2);
+  ctx.strokeStyle = '#ffe48b';
   ctx.lineWidth = 2;
   ctx.stroke(path(zone.geometry));
   const interactive = [];
@@ -93,7 +96,7 @@ function reviewPanel(review, action) {
     ` · ${html(event.observer)} · ${conclusions[event.conclusion]} · ${html(event.observation)} · ${html(event.evidence)}`}</li>`).join('');
   const available = review.field_checks_count ? Object.keys(actions) : ['observe','field_check'];
   const buttons = review.legacy_evidence ? '' : available.map(name => `<button type="button" data-action="review-action" data-id="${name}">${actions[name]}</button>`).join('');
-  return `<div class="inspect-detail"><h3>${html(review.status_label)}</h3><p>记录 ${html(review.id.slice(0,12))}，证据版本 ${html(review.version_id)}${review.unit_id ? `，评估范围 ${html(review.unit_name || review.unit_id)}` : '，设计参考区'}</p>
+  return `<div class="inspect-detail"><h3>${html(review.status_label)}</h3><p>复核范围　${review.unit_id ? html(review.unit_name || review.unit_id) : '整个分区'}</p>
     ${entries ? `<ol>${entries}</ol>` : ''}<div class="inspect-actions">${buttons}</div>
     ${action ? `<form data-form="review-update" class="inspect-form"><h4>${actions[action]}</h4><div class="inspect-fields">
       ${input('date','观察日期',{type:'date',value:today()})}${input('observer','观察人员')}
@@ -105,18 +108,18 @@ function estimate(value, asPercent = false) {
   if (!value || value.estimate == null) return '—';
   const print = asPercent ? percent : num;
   const result = print(value.estimate);
-  return value.ci95 ? `${result} [${print(value.ci95[0])}, ${print(value.ci95[1])}]` : `${result}（样本变异不足，区间留空）`;
+  return value.ci95 ? `${result} [${print(value.ci95[0])}, ${print(value.ci95[1])}]` : `${result}（样本差异小，未估算区间）`;
 }
 
 function auditPanel(period, campaign, activeSample) {
-  if (!period || period.status !== 'available') return '<p>此时段共同有效范围不足，尚无可用的概率抽样框。</p>';
+  if (!period || period.status !== 'available') return '<p>请选择两期共同观测面积更大的时段进行随机抽查。</p>';
   if (!campaign) {
     const sizes = period.population_by_stratum;
-    return `<p>在共同有效范围内按固定 100 m 格块分层随机抽查。每层抽取 2 个起，全层仅有 1 块时抽取该块。</p>
+    return `<p>在两期都有观测的区域随机抽取 100 米网格。每类至少选 2 块，只有 1 块时选取该块。</p>
       <form data-form="campaign-create" class="inspect-form"><div class="inspect-fields">${input('label','盲核编号或名称')}
-      ${Object.entries({candidate:'减弱候选层', no_candidate:'无减弱候选层'}).map(([key,label]) => input(key, `${label}（${sizes[key]} 块）`,
+      ${Object.entries({candidate:'减弱区域', no_candidate:'其他区域'}).map(([key,label]) => input(key, `${label}（${sizes[key]} 块）`,
         {type:'number',value:Math.min(2,sizes[key]),extra:`min="${Math.min(2,sizes[key])}" max="${sizes[key]}" step="1"`})).join('')}
-      </div><button type="submit">生成并登记概率样本</button>${formStatus()}</form>`;
+      </div><button type="submit">随机抽取并登记样本</button>${formStatus()}</form>`;
   }
   const {samples, statistics} = campaign, result = statistics.estimates;
   const detail = activeSample ? `<form data-form="sample-update" class="inspect-form"><h4>盲判单元 ${html(activeSample.sample_unit_id)}</h4>
@@ -127,13 +130,13 @@ function auditPanel(period, campaign, activeSample) {
       ${input('reference_after_date','评估期资料日期',{type:'date',value:period.after_date,required:false})}
       ${input('change_area_ha','独立勾画的减弱面积 ha',{type:'number',extra:`min="0" max="${activeSample.area_ha}" step="any"`,required:false})}
       ${input('missing_reason','无法核定时填写原因',{required:false})}</div>
-      ${note('evidence','独立证据编号或位置')}
+      ${note('evidence','核查资料编号或位置')}
       ${check('independent','判读时未获得候选标签')}
-      ${check('whole_unit_verified','参考证据覆盖该块全部有效范围')}
+      ${check('whole_unit_verified','核查资料覆盖该网格的全部有效范围')}
       <button type="submit">保存盲判记录</button>${formStatus()}</form>` : '';
-  return `<p>${html(campaign.campaign.label)} · 减弱候选层已判定 ${statistics.completed.candidate}/${statistics.selected.candidate} · 无减弱候选层已判定 ${statistics.completed.no_candidate}/${statistics.selected.no_candidate} · 核验投入 ${num(statistics.person_hours)} 人时</p>
+  return `<p>${html(campaign.campaign.label)} · 减弱区域已判定 ${statistics.completed.candidate}/${statistics.selected.candidate} · 其他区域已判定 ${statistics.completed.no_candidate}/${statistics.selected.no_candidate} · 核验投入 ${num(statistics.person_hours)} 人时</p>
     <button type="button" data-action="blind">下载盲判工作单 GeoJSON</button>
-    ${result ? `<p>格块查准率 ${estimate(result.precision,true)} · 查全率 ${estimate(result.recall,true)} · 漏检格块 ${estimate(result.missed_positive_units)} · 漏检减弱面积 ${estimate(result.missed_change_ha)} ha</p>` : `<p>${statistics.status === 'demonstration' ? '演示盲核的准确率不计入正式结果。' : '两层所选格块均有独立结论后发布加权估计及可估计的 95% 区间。'}</p>`}
+    ${result ? `<p>格块查准率 ${estimate(result.precision,true)} · 查全率 ${estimate(result.recall,true)} · 漏检格块 ${estimate(result.missed_positive_units)} · 漏检减弱面积 ${estimate(result.missed_change_ha)} ha</p>` : `<p>${statistics.status === 'demonstration' ? '演示样本盲核' : '完成两类网格盲判后计算查准率、查全率和漏检面积。'}</p>`}
     <div class="inspect-scroll"><table><thead><tr><th>盲判单元</th><th>有效面积 ha</th><th>登记状态</th><th>盲判记录</th></tr></thead><tbody>
     ${samples.toSorted((a,b) => a.sample_unit_id.localeCompare(b.sample_unit_id)).map(sample => `<tr><td>${html(sample.sample_unit_id)}</td><td>${num(sample.area_ha)}</td><td>${sample.visits.length ? outcome[sample.visits.at(-1).outcome] : '未登记'}</td><td><button data-action="sample" data-id="${html(sample.id)}">登记</button></td></tr>`).join('')}
     </tbody></table></div>${detail}`;
@@ -263,7 +266,7 @@ export async function mountInspection(view, api, isCurrent, route) {
     }
     const periods = scopedPeriods();
     if (unit && unit.geometry_stage !== 'as_built') periodId = '';
-    else if (periodId === undefined) periodId = periods.find(period => period.status === 'available')?.period_id ?? periods[0]?.period_id;
+    else if (periodId === undefined) periodId = periods.slice().sort((a,b) => b.after_date.localeCompare(a.after_date)).find(period => period.status === 'available')?.period_id ?? periods[0]?.period_id;
     else if (!periods.some(period => period.period_id === periodId)) periodId = '';
     saveSelection();
     product = patchDetail = selected = selectedReviewId = reviewAction = reviewDetail = selectedSampleId = campaign = null;
@@ -292,6 +295,8 @@ export async function mountInspection(view, api, isCurrent, route) {
     const listFocus = currentList?.contains(activeElement) ? activeElement.dataset.id : null;
     const controlFocus = view.contains(activeElement) ? activeElement.dataset.select : null;
     const period = product?.period;
+    const photo=photoFor(period?.after_date) || mineBasemap;
+    if(map.getAttribute('src')!==photo.url)map.src=photo.url;
     const metrics = product?.unit_summary ?? period;
     const periods = scopedPeriods();
     const feature = product?.features.find(row => featureKey(row) === selected);
@@ -299,41 +304,44 @@ export async function mountInspection(view, api, isCurrent, route) {
     const reviews = summary.reviews.filter(review => review.period_id === periodId && (!unit || review.unit_id === unit.id));
     const historicalAudits = summary.campaigns.filter(row => row.period_id === periodId && row.legacy_evidence).length;
     const sample = campaign?.samples.find(row => row.id === selectedSampleId);
-    view.innerHTML = `<section class="inspect-shell"><header><h1>斑块复核</h1><p>按分区和时段比对光谱变化，登记补充观测、现场复核和复访证据。</p>
-      ${summary.mode === 'demo' ? '<p class="inspect-notice">演示工作区 · 评估记录单独保存。</p>' : ''}</header>
-      <div class="inspect-controls"><label>设计参考区<select data-select="zone">${summary.zones.map(zone => option(zone.id,zone.name,zoneId)).join('')}</select></label>
-      ${summary.available_pair_count ? `<label>时段目录<select data-select="date-mode">${option('preset','预置对照及补观测',dateMode)}${option('all','全部合格场景对',dateMode)}</select></label>` : ''}
+    view.innerHTML = `<section class="inspect-shell"><header><h1>斑块复核</h1>
+      ${summary.mode === 'demo' ? '<p class="inspect-notice">演示工作区 · 模拟记录</p>' : ''}</header>
+      <div class="inspect-controls"><label>评估分区<select data-select="zone">${summary.zones.map(zone => option(zone.id,zone.name,zoneId)).join('')}</select></label>
+      ${summary.available_pair_count ? `<label>对照方式<select data-select="date-mode">${option('preset','常用时段与补测',dateMode)}${option('all','全部可比日期',dateMode)}</select></label>` : ''}
       <label>对照时段<select data-select="period" ${periods.length && (!unit || unit.geometry_stage === 'as_built') ? '' : 'disabled'}>${!periodId ? option('',periods.length ? '请选择对照时段' : '无可用时段','') : ''}${periods.map(row =>
         option(row.period_id,`${row.before_date}—${row.after_date} · ${phase[row.season]} · ${row.scopes.map(key => scope[key]).join('、')}`,periodId)).join('')}</select></label>
-      <label>证据状态<select data-select="filter">${option('all','全部',filter)}${Object.entries(routeNames).map(([key,label]) => option(key,label,filter)).join('')}</select></label>
+      <label>核查类型<select data-select="filter">${option('all','全部',filter)}${Object.entries(routeNames).map(([key,label]) => option(key,label,filter)).join('')}</select></label>
       ${period ? '<button type="button" data-action="export">下载本期 GeoJSON</button>' : ''}
-      ${unit ? `<span>监测范围 · ${html(unit.name)}</span><button type="button" data-action="whole-zone">查看整个参考分区</button>` : ''}</div>
-      <p role="status" class="inspect-form-status">${html(error || (dateMode === 'all' && !indexedPairs.has(zoneId) ? '正在读取合格场景对。' : !periods.length ? '此处无可计算对照时段。' : !periodId ? (unit && unit.geometry_stage !== 'as_built' ? '此监测边界缺少竣工范围，可切换到整个参考分区查看斑块。' : '当前没有对应的对照时段，请从目录选择。') : !product ? '正在加载或复算本期数据。' : ''))}</p>
+      ${unit ? `<span>监测范围 · ${html(unit.name)}</span><button type="button" data-action="whole-zone">查看整个地块</button>` : ''}</div>
+      <p role="status" class="inspect-form-status">${html(error || (dateMode === 'all' && !indexedPairs.has(zoneId) ? '正在查找可比影像…' : !periods.length ? (currentZone()?.eligible===false?'此地块按局部像元观测，盖度变化见分区评估。':'请切换地块或选择其他对照方式。') : !periodId ? (unit && unit.geometry_stage !== 'as_built' ? '此监测边界缺少竣工范围，可切换到整个地块查看斑块。' : '当前没有对应的对照时段，请从目录选择。') : !product ? '正在计算本期变化…' : ''))}</p>
+      ${currentZone()?.eligible===false && !unit ? '<a class="sample-link" href="#xilutian?zone_id='+encodeURIComponent(zoneId)+'">查看局部观测 ↗</a>':''}
       ${metrics ? `<div class="inspect-metrics">${Object.entries({'共同有效面积':metrics.observed_ha,'增强候选':metrics.increase_candidate_ha,
         '减弱候选':metrics.decrease_candidate_ha,'其他已观测':metrics.other_observed_ha,'缺测面积':metrics.unsupported_ha}).map(([label,value]) =>
           `<div><span>${label}</span><strong>${num(value)} ${value == null ? '' : '<small>ha</small>'}</strong></div>`).join('')}</div>` : ''}
-      <div class="inspect-main"><section class="inspect-panel"><h2>分区斑块图</h2><canvas class="inspect-map" width="720" height="440" aria-label="设计参考区和当前斑块地图"></canvas>
+      <div class="inspect-main"><section class="inspect-panel"><h2>分区斑块图</h2><p>Sentinel-2 真彩底图 · ${photo.date}</p><canvas class="inspect-map" width="720" height="440" aria-label="设计参考区和当前斑块地图"></canvas>
         <div class="inspect-legend">${Object.entries(category).map(([key,label]) => `<span><i style="background:${palette[key]}"></i>${label}</span>`).join('')}<span>白线为${unit ? '监测边界' : '可计算边界'}</span></div></section>
-      <section class="inspect-panel"><h2>候选与补观测<span class="panel-count">${available().length} 项</span></h2>${period?.status === 'insufficient_observations' ? '<p>分区共同陆地观测低于 80%，本期分流至补观测。</p>' : ''}
-      <div class="inspect-scroll inspect-candidates"><table><thead><tr><th>位置</th><th>面积 ha</th><th>证据状态</th><th>分值</th></tr></thead><tbody>${available().map(item => {
+      <section class="inspect-panel"><h2>核查清单<span class="panel-count">${available().length} 项</span></h2>${period?.status === 'insufficient_observations' ? '<p>两期共同观测面积低于分区陆地面积的 80%，请优先补测缺失区域。</p>' : ''}
+      <div class="inspect-scroll inspect-candidates"><table><thead><tr><th>位置</th><th>面积 ha</th><th>核查类型</th><th>分值</th></tr></thead><tbody>${available().map(item => {
         const row = item.properties;
         return `<tr ${row.occurrence_id===selected ? 'class="inspect-active"' : ''}><td><button type="button" data-action="patch" data-id="${html(row.occurrence_id)}" title="本期斑块 ${html(row.occurrence_id)}">${category[row.category]} <small>${html(row.occurrence_id.slice(0,7))}</small></button></td><td>${num(row.area_ha)}</td><td>${routeNames[row.route]}</td><td>${num(row.priority_score,1)}</td></tr>`;
       }).join('')}</tbody></table>${!available().length ? '<p>当前筛选下暂无记录。</p>' : ''}</div></section></div>
       ${props ? `<section class="inspect-panel inspect-detail"><h2>${category[props.category]} · ${routeNames[props.route]}</h2>
-        <p>斑块 ${html(props.patch_id)} · 版本 ${html(props.version_id)} · ${num(props.area_ha)} ha</p>
+        <p>斑块面积 ${num(props.area_ha)} 公顷</p>
         ${props.review_reasons.length ? `<p>${props.review_reasons.map(html).join('；')}</p>` : ''}
         ${props.priority_factors ? `<p>${Object.entries(props.priority_factors).map(([key,value]) => `${factors[key]} ${num(value,1)}`).join(' · ')}</p>` : ''}
-        ${props.signals ? `<p>ΔMSAVI2 ${num(props.signals.msavi2.mean_delta,3)} · ΔNIRv ${num(props.signals.nirv.mean_delta,3)} · 额外重现 ${props.independent_repetitions.length} 组</p>` : ''}
-        ${props.repeat_comparisons?.length ? `<details><summary>同季替代场景证据</summary><ul>${props.repeat_comparisons.map(row =>
+        ${props.signals ? `<p>ΔMSAVI2 ${num(props.signals.msavi2.mean_delta,3)} · ΔNIRv ${num(props.signals.nirv.mean_delta,3)} · 其他日期同向变化 ${props.independent_repetitions.length} 组</p>` : ''}
+        ${props.repeat_comparisons?.length ? `<details><summary>同季其他日期的观测</summary><ul>${props.repeat_comparisons.map(row =>
           `<li>${html(row.before_date)}—${html(row.after_date)} · 有效 ${percent(row.observed_fraction)} · 同向 ${percent(row.same_direction_fraction)} · 反向 ${percent(row.opposite_direction_fraction)}${row.shares_primary_overpass ? ' · 共用一次过境' : ''}</li>`).join('')}</ul></details>` : ''}
         <div data-patch-history></div>
         <form data-form="review-create" class="inspect-form">${unit ?
-          `<input type="hidden" name="unit_id" value="${html(unit.id)}"><p>评估范围为当前监测边界内的斑块。</p>` : props.unit_overlaps.length ?
-          `<label>评估范围<select name="unit_id">${option('','设计参考区内斑块')}${props.unit_overlaps.map(row => option(row.unit_id,`${row.name || row.unit_id} · 相交 ${num(row.area_ha)} ha`)).join('')}</select></label>` : '<p>评估范围为设计参考区内的斑块。</p>'}
+          `<input type="hidden" name="unit_id" value="${html(unit.id)}">` : props.unit_overlaps.length ?
+          `<label>评估范围<select name="unit_id">${option('','设计参考区内斑块')}${props.unit_overlaps.map(row => option(row.unit_id,`${row.name || row.unit_id} · 相交 ${num(row.area_ha)} ha`)).join('')}</select></label>` : ''}
           <button type="submit">建立斑块复核记录</button>${formStatus()}</form></section>` : ''}
-      <section class="inspect-panel"><h2>观测与复核记录</h2>${reviews.length ? `<div class="inspect-actions">${reviews.map(row => `<button data-action="open-inspection-review" data-id="${html(row.id)}">${html((row.occurrence_id || row.id).slice(0,8))} · ${html(row.status_label)}</button>`).join('')}</div>` : '<p>本期尚无观测或复核记录。</p>'}${reviewDetail ? reviewPanel(reviewDetail,reviewAction) : ''}</section>
-      <section class="inspect-panel"><h2>候选与无候选随机盲核</h2>${unit ? '<p>随机盲核按整个参考分区进行。</p>' :
-        (historicalAudits ? `<p>存档含 ${historicalAudits} 份旧口径盲核记录。本期统计采用减弱变化判据。</p>` : '') + auditPanel(period,campaign,sample)}</section></section>`;
+      <section class="inspect-panel"><h2>观测与复核记录</h2>${reviews.length ? `<div class="inspect-actions">${reviews.map(row => `<button data-action="open-inspection-review" data-id="${html(row.id)}">${html((row.occurrence_id || row.id).slice(0,8))} · ${html(row.status_label)}</button>`).join('')}</div>` : '<p>选取地图斑块，登记复核结果。</p>'}${reviewDetail ? reviewPanel(reviewDetail,reviewAction) : ''}</section>
+      <section class="inspect-panel"><h2>减弱区与其他区域随机抽查</h2>${unit ? '<p>切换到整个分区开展随机抽查。</p>' :
+        (historicalAudits ? `<p>存档含 ${historicalAudits} 份历史抽查记录。本期统计光谱减弱区域。</p>` : '') + auditPanel(period,campaign,sample)}</section></section>`;
+    zonePicker(view.querySelector('[data-select="zone"]'));
+    gridSwitch(view.querySelector('.inspect-controls'),redrawMap);
     renderPatchHistory();
     // The map height determines the adjacent list's viewport on desktop.
     redrawMap();

@@ -57,9 +57,9 @@ def season_summary(year, points):
     # Autumn senescence must not set a different SOS threshold for completed years.
     spring = [value for day, value in points if 3 <= day.month <= 5 and day < peak_day]
     if not spring:
-        result["sos_reason"] = "旺季峰值前缺少 3–5 月的有效观测，无法估计返青起点。"
+        result["sos_reason"] = "旺季峰值前的 3–5 月有效观测为 0 次。"
     elif peak - min(spring) < 0.1:
-        result["sos_reason"] = "春季至旺季的 NDVI 振幅小于 0.10，无法区分返青信号。"
+        result["sos_reason"] = "春季至旺季的 NDVI 振幅低于返青识别阈值 0.10。"
     else:
         spring_floor = min(spring)
         result["sos"] = crossing_window(points, spring_floor + 0.25 * (peak - spring_floor), True, peak_day)
@@ -112,7 +112,7 @@ def compare_greenup(seasons, current_year):
     elif high < 0:
         result.update(status="earlier", reason="当期返青区间整体早于同一地块历年可比区间。")
     else:
-        result.update(status="overlap", reason="当期区间与历史区间相交，返青偏晚尚无法确认。")
+        result.update(status="overlap", reason="本期返青时间与历史区间重叠。")
     return result
 
 
@@ -215,7 +215,7 @@ def make_outlook(rows, as_of, plot=None, *, require_availability=False):
     greenup = compare_greenup(seasons, cutoff.year)
     recommendations = ["在下一旺季复测年度峰值，结合覆盖度和现场目标核对绿化表现。"
                        if any(r["estimate"] is not None for r in forecasts) else
-                       "可比年度不足或尚未到起报日，继续保留旺季实测，当前不判定未来是否达标。"]
+                       "继续记录 6 至 8 月的植被指数，跟踪旺季峰值。"]
     if greenup["review_window"]:
         start, end = greenup["review_window"]
         recommendations.append(f"在 {start} 至 {end} 沿用同一地块边界和卫星序列补采，结合现场萌芽和养护记录复评返青偏晚信号。")
@@ -226,7 +226,7 @@ def make_outlook(rows, as_of, plot=None, *, require_availability=False):
                                   "目标验证值和物候摘要可使用事后取得的回溯观测。" if require_availability else
                                   "提供可得时刻时按起报日筛选；未提供可得性字段的历史接口输入按采集日处理。"),
             "target": "6—8 月内有效观测的最高 NDVI；至少覆盖两个夏季月份",
-            "method": "半年期可用上一年秋季绿度，年期可用上一年夏季峰值；至少四组年度配对时拟合一元岭回归，否则采用近两年加权基线。上下限是历史峰值范围，尚未经概率校准。",
+            "method": "半年期可用上一年秋季绿度，年期可用上一年夏季峰值；至少四组年度配对时拟合一元岭回归，否则采用近两年加权基线。区间上下限取历年峰值的最大值和最小值。",
             "phenology_rule": "返青阈值为春季最低 NDVI 加上至旺季峰值振幅的 25%。衰退沿用全年振幅阈值。"
-                              "跨越观测间隔至多 45 天，试验阈值待本地校准。",
+                              "前后两次观测最多相隔 45 天。",
             "vegetation": plot.get("vegetation"), "recommendations": recommendations}

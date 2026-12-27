@@ -1,3 +1,4 @@
+import json
 import sys
 import tempfile
 import unittest
@@ -5,11 +6,28 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from assessment_report import build_dossier, choices, document, route_professional
+from assessment_report import build_dossier, choices, document, region_context, route_professional
 from server import App
 
 
 class RevegetationReportTests(unittest.TestCase):
+    def test_locator_highlights_only_the_requested_design_unit(self):
+        root = Path(__file__).resolve().parents[1]
+        zones = json.loads((root / "data/xilutian21/design_zones.geojson").read_text(encoding="utf8"))
+        for feature in zones["features"]:
+            zone = feature["properties"]
+            report = {"settings": {"zone_id": zone["id"]}, "scope": {"zone": zone["name"]}}
+            with self.subTest(zone=zone["id"]):
+                label, locator = region_context(report, True)
+                self.assertIn(zone["name"], label)
+                self.assertIn("5 个主区 · 8 个地块", locator)
+                self.assertEqual(locator.count("<li"), 8)
+                self.assertEqual(locator.count("class='current'"), 1)
+                self.assertIn(zone["name"], locator.split("class='current'>")[1].split("</li>")[0])
+                self.assertEqual(locator.count(">G"), 6)
+                self.assertNotIn("<script", locator)
+                self.assertEqual(region_context(report, False), (label, ""))
+
     def test_seasonal_composite_has_no_single_pair_map(self):
         rows = [{"id":"composite", "before_dates":["2021-07-17","2021-07-27"], "after_dates":["2025-07-11"]}]
         spot = {"period_id":"single","before_date":"2021-07-17","after_date":"2025-07-11"}
@@ -39,6 +57,8 @@ class RevegetationReportTests(unittest.TestCase):
                 raise AssertionError(path)
             with patch("assessment_report.route_professional", side_effect=fixture):
                 report = build_dossier(app, {"unit_id":unit["id"]})
+            self.assertEqual(report["field_observations"], [])
+            self.assertEqual(report["mine_vegetation"], base["mine_vegetation"])
             self.assertIsNone(report["inspection_period"])
             self.assertIsNone(report["validation"])
             self.assertEqual(report["scope"]["boundary_stage"], "approved")
@@ -72,7 +92,14 @@ class RevegetationReportTests(unittest.TestCase):
             self.assertEqual([r['date'] for r in report["field_observations"]],['2023-07-01'])
             self.assertIn("演示工作区", html)
             self.assertIn("样方手簿", html)
-            self.assertIn("刺槐", html)
+            for content in (html, document(report, embed_photos=False)):
+                self.assertIn("矿区主要树种", content)
+                self.assertIn("刺槐、柳树、山楂树、尖把梨、沙棘树、紫穗槐", content)
+                self.assertNotIn("项目组提供", content)
+                self.assertNotIn("抚顺西露天矿全矿", content)
+                self.assertIn("乔木 / 刺槐", content)
+                self.assertNotIn("乔木 / 尖把梨", content)
+                self.assertNotIn("灌木 / 紫穗槐", content)
             self.assertTrue(set(report).isdisjoint({"ledger","phases","policy_evaluations","restoration_rates","targets","tasks"}))
             for name in ("签认","现行应做","工程完成率","派发","待处置"):
                 self.assertNotIn(name,html)

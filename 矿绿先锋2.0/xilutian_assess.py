@@ -67,11 +67,53 @@ def season(scene):
     return next((name for name, (start, end) in SEASONS.items() if start <= month_day <= end), None)
 
 
+def campaign_inputs(root, index):
+    """Reuse band headers validated by the publication job. Retain published period IDs."""
+    from greening_pixels import Band, Scene, _band_name, _utc
+    from rasterio.transform import Affine
+    lookup = root/"data/coverage/historical_scene_ids.json"
+    aliases = json.loads(lookup.read_text(encoding="utf8")) if lookup.exists() else {}
+    result = []
+    for row in json.loads(index.read_text(encoding="utf8")):
+        name = row["scene_id"]
+        if Path(name).name != name or not name.startswith("S2"):
+            raise ValueError("无效过境编号")
+        path = root/"data/imported"/name/"scene.json"
+        meta = json.loads(path.read_text(encoding="utf8"))
+        if meta["scene_id"] != name or meta["acquired_utc"] != row["acquired_at"]:
+            raise ValueError("过境时间与影像目录不匹配")
+        bands = {}
+        for key, info in meta["bands"].items():
+            label = _band_name(key, "sentinel2", "S30")
+            if label is None:
+                continue
+            if info["file"] != key+".tif" or not key.isalnum():
+                raise ValueError("无效波段路径")
+            bands[label] = Band(path.parent/info["file"],1,label,
+                 1 if label=="scl" else float(info["scale"]),0 if label=="scl" else float(info["offset"]),
+                 info["nodata"],float(info["native_pixel_m"]),rasterio.crs.CRS.from_string(info["crs"]),
+                 Affine(*info["transform"][:6]),(info["height"],info["width"]),info["sha256"],info["href"])
+        # Review URLs historically used the first crop ID. The manifest and
+        # item_id still identify the actual edition used for the new metrics.
+        identifier = aliases.get(name[:3]+"_"+row["acquired_at"][:10],name)
+        scene = Scene(identifier,meta["item_id"],_utc(row["acquired_at"]),"s2","sentinel2",meta["platform"],
+                      meta.get("overpass_key"),meta["tile"],meta["asset_item_id"],meta["bbox_wgs84"],
+                      bands,meta["crop_sha256"],False)
+        result.append((scene,path))
+    return sorted(result,key=lambda item:item[0].time)
+
+
 def image_inputs(root, data):
     """Pick one original Sentinel-2 crop per overpass, preferring the expanded import."""
+    index = root/"data/coverage/optical_index.json"
+    if index.is_file():
+        return campaign_inputs(root,index)
     paths = [
         *sorted((data / "imagery/data/imported").glob("*/scene.json")),
-        *sorted((root / "data/imported").glob("S2*/scene.json")),
+        # Period and field review IDs include the crop ID. Keep the first published
+        # crop of an acquisition when a subsequent import expands its extent.
+        *sorted((root / "data/imported").glob("S2*/scene.json"),
+                key=lambda p: (json.loads(p.read_text(encoding="utf8")).get("downloaded_utc", ""), p.name, str(p))),
         *sorted((root / "data/raw/crops").glob("S2*.tif")),
     ]
     selected = []
@@ -134,6 +176,41 @@ def vegetation_indices(red, nir, valid):
             "brightness": np.where(valid, red + nir, np.nan),
             "baseline": np.clip((ndvi - CALIBRATION["ndvi_soil"]) /
                                 (CALIBRATION["ndvi_vegetation"] - CALIBRATION["ndvi_soil"]), 0, 1) * 100}
+
+
+def cached_scene_arrays(scene, grids, directory=None):
+    """Memory-map full extent rasters during repeat offline calculations only."""
+    import os
+    import hashlib
+    import inspect
+    directory = directory or os.getenv("MINEGREEN_GRID_CACHE")
+    if not directory:
+        return scene_arrays(scene, grids)
+    directory=Path(directory)
+    directory.mkdir(exist_ok=True, parents=True)
+    signature = (inspect.getsource(scene_arrays), inspect.getsource(vegetation_indices),
+                 _sha256(Path(__file__).with_name('greening_pixels.py')), scene.legacy,
+                 [(n,b.sha256,b.scale,b.offset,b.nodata) for n,b in sorted(scene.bands.items())],
+                 [(r,str(g.crs),list(g.affine),g.shape) for r,g in grids.items()])
+    path=directory/(hashlib.sha256(repr(signature).encode()).hexdigest()+'.npy')
+    if not path.exists():
+        layers=scene_arrays(scene,grids)
+        fields=[(str(r)+'_'+k,a.dtype,a.shape) for r,items in layers.items() for k,a in items.items()]
+        if not fields:
+            return {}
+        temp=path.with_suffix('.'+str(os.getpid())+'.npy')
+        mapped=np.lib.format.open_memmap(temp,mode='w+',dtype=np.dtype(fields),shape=(1,))
+        for r,items in layers.items():
+            for k,a in items.items():
+                mapped[str(r)+'_'+k][0]=a
+        del mapped
+        temp.replace(path)
+    mapped=np.load(path,mmap_mode='r',allow_pickle=False)
+    result={}
+    for field in mapped.dtype.names:
+        resolution,name=field.split('_',1)
+        result.setdefault(int(resolution),{})[name]=mapped[field][0]
+    return result
 
 
 def scene_arrays(scene, grids):
@@ -585,7 +662,7 @@ def validate_reference(records, reference, grid, target_area, core):
             "design_core_assigned_accuracy": rounded(np.mean(evaluated[assigned] == truth[assigned]))
             if assigned.any() else None,
             "scope": "仅 2021 年盛夏，400 m 留出块及其 80 m 缓冲范围不参与训练。"
-                     "暗背景或相对判别得分不足均保留为未定类别，分值未经概率校准。",
+                     "暗背景或判别得分偏低的像元归入未定类别。得分表示类别间的相对差异。",
         }
     return details, published
 
@@ -788,7 +865,7 @@ def write_map(data, name, grid, area, values, provenance):
 
 
 def write_maps(data, records, grids, union, reference, spectral):
-    options = [(scene, arrays) for scene, arrays in records if season(scene) == "summer" and
+    options = [(scene, arrays) for scene, arrays in records if season(scene) and
                union[20][arrays[20]["qa"] == 1].sum() >= LAND_THRESHOLD * union[20].sum()]
     map_inputs = []
     if options:
@@ -798,7 +875,7 @@ def write_maps(data, records, grids, union, reference, spectral):
             if name in values[resolution]:
                 map_inputs.append((name, resolution, values[resolution][name],
                                    {"date": scene.time.date().isoformat(), "scene_id": scene.id}))
-    pairs = [pair for pair in comparable_pairs(records, union[20]) if pair[0] == "summer"]
+    pairs = list(comparable_pairs(records, union[20]))
     if pairs:
         _, gap, old, new = max(pairs, key=lambda pair: pair[3][0].time)
         first, last = old[1][20], new[1][20]
@@ -861,7 +938,7 @@ def assessment(root, data):
     records = []
     scenes = []
     for scene, path in inputs:
-        arrays = scene_arrays(scene, grids)
+        arrays = cached_scene_arrays(scene, grids)
         if not arrays:
             continue
         records.append((scene, arrays))
@@ -893,9 +970,8 @@ def assessment(root, data):
         pairs = [compare_pair(old, new, area, core, block_id, phase, day_gap)
                  for phase, day_gap, old, new in comparable_pairs(records, area)]
         pairs.sort(key=lambda pair: (pair["after_date"], pair["before_date"]))
-        for_window = [pair for pair in pairs if pair["season"] == "summer"]
-        if for_window:
-            latest.append({"zone_id": props["id"], **for_window[-1]})
+        if pairs:
+            latest.append({"zone_id": props["id"], **pairs[-1]})
         fixed = [compare_pair(old, new, area, core, block_id, phase, day_gap)
                  for phase, day_gap, old, new in comparable_pairs(records, area, fixed_years=(2021, 2025))]
         spectral_summary = None

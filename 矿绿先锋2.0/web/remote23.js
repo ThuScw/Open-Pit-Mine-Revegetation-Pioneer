@@ -1,3 +1,5 @@
+import {zonePicker,gridSwitch,drawGrids,rasterProjection} from './regions.js';
+import {mountSamples} from './local-samples.js';
 import {mountPhenology} from './phenology23.js';
 
 const endpoint = '/api/pro/remote/';
@@ -77,6 +79,15 @@ function drawMap(canvas, data, layer) {
   ctx.fillStyle = '#e8f2f4';
   ctx.font = '14px system-ui';
   ctx.beginPath();
+  const w=data.width*scale,h=data.height*scale;
+  if(data.corners_wgs84){
+    const x=(canvas.width-w)/2,y=(canvas.height-h)/2;
+    const frame=new Path2D();
+    frame.rect(x,y,w,h);
+    ctx.save();ctx.clip(frame);
+    drawGrids(ctx,rasterProjection(data.corners_wgs84,x,y,w,h),1.15);
+    ctx.restore();
+  }
   ctx.moveTo(18, canvas.height - 14);
   ctx.lineTo(18 + metres * scale / 10, canvas.height - 14);
   ctx.stroke();
@@ -97,13 +108,13 @@ function histogram(observation, thresholds) {
 function sceneDetails(zone, methods) {
   return table(['过境日期', '方法', '有效 ha', '缺测 ha', '低覆盖 ha', 'P10 %', 'P50 %', 'P90 %', '均值 %'],
     zone.observations.flatMap(scene => Object.entries(scene.methods).map(([method, m]) =>
-      [scene.date, methods[method] || 'NDVI 仅原始清晰像元', num(m.valid_ha), num(m.missing_ha),
+      [scene.date, methods[method] || '晴空 NDVI', num(m.valid_ha), num(m.missing_ha),
         num(m.low_cover_ha), num(m.p10), num(m.p50), num(m.p90), num(m.mean)])));
 }
 
 function qualityDetails(zone) {
-  return table(['过境日期', '来源不可用 ha', '观测角度未解 ha', '反射率域外 ha', '角度域外 ha',
-    '模型极端值 ha', '边界外／无源 ha'], zone.observations.map(scene => {
+  return table(['过境日期', '影像缺测 ha', '观测角度缺失 ha', '反射率超出范围 ha', '角度超出范围 ha',
+    '模型极端值 ha', '边界外／无影像 ha'], zone.observations.map(scene => {
     const q = scene.quality_ha;
     return [scene.date, num(q.source_unusable), num(q.geometry_unresolved), num(q.outside_reflectance_domain),
       num(q.outside_angle_domain), num(q.extreme_output_rejected), num(scene.outside_source_ha)];
@@ -112,7 +123,7 @@ function qualityDetails(zone) {
 
 function phenologyDetails(zone) {
   const labels = {spring:'春末', summer:'盛夏', autumn:'秋季'};
-  return table(['序列', '日期', '固定足迹 ha', '均值 %', 'P10 %', 'P50 %', 'P90 %'],
+  return table(['序列', '日期', '共同观测面积 ha', '均值 %', 'P10 %', 'P50 %', 'P90 %'],
     [...Object.entries(zone.phenology.by_season).map(([key, v]) => [labels[key], v]),
       ...Object.entries(zone.phenology).filter(([k]) => /^\d{4}$/.test(k))]
       .flatMap(([name, v]) => v.series.map(row => [name, row.date, num(v.common_ha),
@@ -120,7 +131,7 @@ function phenologyDetails(zone) {
 }
 
 function layersDetails(zone) {
-  return '<p class="remote-note">相对坡位来自约 150 m 邻域的相对高程。2018 年土样调查行按论文给出的坐标包络叠置，表示历史区域背景。</p>' +
+  return '<p class="remote-note">按坡度、坡向和坡位比较盖度变化。土壤分区取自 2018 年调查范围。</p>' +
     table(['分层维度', '层', '范围 ha', '两期共同 ha', '覆盖变化 pp', '增加 ha', '损失 ha', '地形校正与端点差 pp'],
     zone.strata.map(s => [s.dimension, s.label, num(s.scope_ha), num(s.snap.common_ha), num(s.snap.delta.mean),
       num(s.snap.gain_ha), num(s.snap.loss_ha), num(s.topographic_difference?.mean_pp)]));
@@ -131,18 +142,16 @@ function landsatDetails(zone) {
     [item.year, item.sentinel_date, item.scope_pixels, item.comparable_pixels, row.label,
       percent(row.precision == null ? null : row.precision * 100),
       percent(row.recall == null ? null : row.recall * 100)]));
-  return '<p class="remote-note">把 SNAP 聚合到 CLCD 原生 30 m，要求每个比较像元至少 80% 有效。对照 CLCD 林灌草与裸地／建成类，30% 盖度作代理阈值。查准和查全表示两种产品的一致性。</p>' +
-    (rows ? table(['CLCD 年份', 'Sentinel 日期', '范围像元', '参与比较', '对照类', '一致性查准', '一致性查全'], rows) : '当前包缺少 CLCD 裁片。');
+  return '<p class="remote-note">按 30 米网格对照年度地类。有效面积达到 80% 的网格参与比较，盖度达到 30% 计为植被。</p>' +
+    (rows ? table(['CLCD 年份', 'Sentinel 日期', '范围像元', '参与比较', '对照类', '一致性查准', '一致性查全'], rows) : '该区域暂无年度地类图。');
 }
 
 function referencesView(reference) {
-  const sources = Object.values(reference.sources || {}).map(source =>
-    '<li>' + esc(source.use) + ' <a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' +
+  const purpose = {clcd:'年度地类', terrain:'地形与坡向', landcover_background:'植被类型', substrate_background:'土壤调查'};
+  const sources = Object.entries(reference.sources || {}).map(([key,source]) =>
+    '<li>' + esc(purpose[key] || '参考资料') + '　<a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' +
     esc(source.title) + '</a>' + (source.attribution ? '<br><small>' + esc(source.attribution) + '</small>' : '') + '</li>');
-  const search = (reference.local_reference_search || []).map(source =>
-    '<li>' + esc(source.finding) + ' <a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' +
-    esc(source.title) + '</a></li>');
-  return '<ul>' + sources.concat(search).join('') + '</ul>';
+  return '<ul>' + sources.join('') + '</ul>';
 }
 
 function remaining(zone) {
@@ -156,7 +165,7 @@ function remaining(zone) {
   });
   const future = directions.flatMap(([key, name]) => p[key].future_summer.map(x =>
     [name, x.date, num(x.observed_ha), num(x.unknown_ha), num(x.retained_ha), percent(x.retention_pct)]));
-  return '<p class="remote-note">以 2021 与 2025 盛夏变化达到 ±10 个百分点的同一批像元为起点。三季保持的分母是这批像元中三季同地可观测的面积。</p>' +
+  return '<p class="remote-note">保持率为盛夏盖度变化达到 10 个百分点的区域中，春夏秋三季变化同向的面积占比，统计范围为三季共同观测区。</p>' +
     table(['起始类型', '盛夏候选 ha', '三季可核 ha', '三季缺测 ha', '三季同向 ha', '保持率'], rows) +
     (future.length ? table(['起始类型', '后续同季', '可核 ha', '缺测 ha', '仍保持 ha', '保持率'], future) : '');
 }
@@ -171,7 +180,7 @@ function compareDetails(pair, methods) {
 function differenceDetails(pair, methods) {
   const names = {snap_vs_ndvi:[methods.snap, methods.ndvi],
     terrain_vs_ndvi:[methods.terrain_ndvi, methods.ndvi], terrain_vs_snap:[methods.terrain_ndvi, methods.snap]};
-  return '<p class="remote-note">地形 C 校正使用 DSM、过境太阳角和 WorldCover 地类分别拟合红光、近红外修正系数。照明与拟合支持充分的像元才参与，未获得稳定正向拟合的波段沿用原值。精度评判以独立参考为依据。</p>' +
+  return '<p class="remote-note">地形校正前后的盖度差与变化类别转换面积</p>' +
     table(['方法对照', '双方共同 ha', '变化差均值 pp', '变化绝对差均值 pp', '变化差 RMSE pp', '增损分类分歧 ha'],
       Object.entries(pair.method_difference).map(([key, d]) => [names[key].join(' 对 '), num(d.common_ha),
         num(d.mean_pp), num(d.mae_pp), num(d.rmse_pp), num(d.disagreement_ha)]));
@@ -209,13 +218,41 @@ function validationView(result, methods) {
     (result.change_area_estimate ? table(['变化类别', '图上面积 ha', '误分类改正 ha', '95% 区间 ha'],
       result.change_area_estimate.area.map(x => [x.class, num(x.mapped_ha), num(x.adjusted_ha),
         x.interval95_ha ? x.interval95_ha.map(v => num(v)).join('–') : '—'])) :
-      '<p class="remote-note">回收同一抽样计划的全部双期样本后，可估算共同观测范围内的误分类改正面积。</p>') +
+      '<p class="remote-note">补齐本次双期样本后计算误分类校正面积。</p>') +
     (result.excluded.length ? detail('排除明细', table(['CSV 行', '样本 ID', '原因'],
       result.excluded.map(row => [row.row, row.sample_id, row.reason]))) : '');
 }
 
+function coveragePanel(c) {
+  if (!c) return '';
+  const source = {s2:'Sentinel-2 L2A','hls-l30':'HLS L30 v2.0','hls-s30':'HLS S30 v2.0'};
+  const anchor = (file,label) => '<a download href="'+endpoint+file+'">'+label+' ↓</a>';
+  return '<details class="campaign"><summary>卫星过境与下载记录　'+esc(c.start)+' — '+esc(c.end)+'</summary>'+
+    '<p class="remote-note">过境按卫星和轨道去重，矿区内至少有一个有效像元计为有效景。S30 与 Sentinel-2 部分过境重合。</p>'+
+    table(['数据源','目录记录','过境','已取得','其中已有','有效景数','缺失'],Object.entries(c.sources).map(([k,v])=>
+      [source[k],v.products,v.passes,v.downloaded,v.reused,v.usable,v.missing]))+
+    '<h3>逐年过境与有效影像</h3><p class="remote-note">过境 / 已取得 / 有效 / 缺失（景）</p>'+
+    table(['年份',...Object.values(source)],Object.entries(c.annual_counts).map(([year,counts])=>
+      [year,...Object.keys(source).map(key=>{const r=counts[key];return [r.passes,r.downloaded,r.usable,r.missing].join(' / ');})]))+
+    '<div class="remote-tools">'+anchor('passes.csv','逐景清单 CSV')+anchor('passes.json','分区观测明细')+
+    anchor('catalogue.json','原始目录')+anchor('assessment.json','年度统计')+'</div>'+
+    '<p class="remote-note">HLS 绿度序列统计至 '+esc(c.end)+'，年度地类更新至 2025 年。</p>'+
+    table(['参考产品','年份','版本'],c.products.map(v=>[v.name,v.period,v.version]))+'</details>';
+}
+
+function annualPanel(series) {
+  if (!series) return '';
+  const d=series.comparison;
+  return '<details class="campaign"><summary>2021—2025 盛夏多景对照　'+num(d.delta.mean)+' pp · '+num(d.common_ha)+' ha 共同范围</summary>'+
+    '<p class="remote-note">每年 7 月 1 日至 8 月 15 日，每个位置取至少两次有效观测的盖度中位数。年均盖度按当年有效范围统计，跨年变化取两年共同观测区。</p>'+
+    table(['年','分区有效景','盖度均值 %','有效 ha','L30 · 景 / NDVI','S30 · 景 / NDVI'],series.annual.map(v=>
+      [v.year,v.days,num(v.snap.mean),num(v.ha),...Object.values(v.hls).map(h=>h.n+' / '+num(h.ndvi,3))]))+
+    '<div class="remote-tools">盛夏合成图（GeoTIFF）'+series.annual.map(v=>
+      '<a download href="'+endpoint+'summer_'+esc(v.year)+'.tif">'+esc(v.year)+' ↓</a>').join('')+'</div></details>';
+}
+
 export async function mountRemote(view, api, isCurrent, route) {
-  view.innerHTML = '<p role="status">正在读取西露天矿原生遥感产品…</p>';
+  view.innerHTML = '<p role="status">正在加载矿区卫星影像…</p>';
   let study;
   let units;
   try {
@@ -226,38 +263,44 @@ export async function mountRemote(view, api, isCurrent, route) {
     return;
   }
   if (!isCurrent()) return;
+  study.methods = {...study.methods, terrain_ndvi:'地形校正 NDVI 法', ndvi:'固定端点 NDVI 法'};
   view.innerHTML = styles + `<section class="remote23">
-    <header><h2>地表绿量与变化</h2><p class="remote-note">按同一地面足迹比较原生 10 m 覆盖度，核对缺测、增损、物候和方法差异。</p></header>
+    <header><h2>植被盖度与变化</h2></header>
+    ${coveragePanel(study.coverage)}
     <div class="remote-filters">
       <div class="remote-tools">
-        <label>参考分区或已登记监测边界<select data-r="zone"></select></label>
+        <label>评估范围<select data-r="zone"></select></label>
         <div data-r="dates"></div>
       </div>
       <details class="remote-upload"><summary>上传评估边界</summary><div class="remote-tools">
         <label>选择 GeoJSON 文件<input type="file" accept=".geojson,.json" data-r="geometry"></label>
-        <button data-r="upload" type="button">计算 GeoJSON</button></div>
+        <button data-r="upload" type="button">按边界计算</button></div>
       </details><p data-r="notice" role="status"></p>
     </div>
     <section data-r="result"></section>
-    <fieldset data-r="verification"><legend>独立参考核验</legend>
-      <p class="remote-note">随包同期现场或正射有效样本 ${study.reference.independent_pairs} 个。上传参考应覆盖完整的 10 m 像元足迹，使用有日期及来源的现场测量或高分同期正射判读。</p>
-      <div class="remote-tools"><label>每个变化层抽取数<input type="number" min="2" max="200" value="24" data-r="size"></label>
+    <fieldset data-r="verification"><legend>实测盖度核验</legend>
+      <p class="remote-note">已有同期样本 ${study.reference.independent_pairs} 个。按抽样表记录每个 10 米网格的实测盖度或正射影像判读值，上传后查看估测误差。</p>
+      <div class="remote-tools"><label>每类抽样数<input type="number" min="2" max="200" value="24" data-r="size"></label>
       <label>随机种子<input type="number" min="0" max="4294967295" value="20261208" data-r="seed"></label>
-      <button type="button" data-r="plan">下载分层抽样 CSV</button>
+      <button type="button" data-r="plan">下载分层抽样表</button>
       <label>实测或正射判读 CSV<input type="file" accept=".csv" data-r="csv"></label>
       <label><span><input type="checkbox" data-r="designed"> 样本来自上方抽样计划</span></label>
-      <button type="button" data-r="verify">匹配并保存误差</button></div>
+      <button type="button" data-r="verify">计算并保存误差</button></div>
       <p class="remote-note" data-r="verify-window"></p>
-      <p class="remote-note">双期记录填写 before_pct、after_pct 和实测日期。单期可填写 date、cover_pct、longitude、latitude。reference_kind 填 field 或 orthophoto，reference_source 填档案、影像或测量单号。</p>
+      <p class="remote-note">两期核验填写前后两次盖度和实测日期。单期核验填写日期、盖度和经纬度。请注明测量方式及资料编号。</p>
       <div data-r="validation" aria-live="polite"></div>
     </fieldset>
-    <details data-r="phenology"><summary>多季宽类别图与本地物候对照</summary><section data-r="phenology-body"></section></details>
-    ${detail('外部参照资料与获取记录', referencesView(study.reference))}
+    <details data-r="phenology"><summary>植被三分类与季节变化</summary><section data-r="phenology-body"></section></details>
+    ${detail('影像与参照资料来源', referencesView(study.reference))}
   </section>`;
   const at = name => view.querySelector('[data-r="' + name + '"]');
   at('phenology').addEventListener('toggle', () => {
     if (isCurrent() && at('phenology').open && !at('phenology-body').childElementCount) {
-      mountPhenology(at('phenology-body'), api, isCurrent);
+      mountPhenology(at('phenology-body'), api, isCurrent).then(() => {
+        if (isCurrent() && at('phenology').open && route.params.get('study')==='south') {
+          at('phenology-body').querySelector('[data-p="transfer"]')?.scrollIntoView({block:'start'});
+        }
+      });
     }
   });
   let upload = null;
@@ -273,28 +316,34 @@ export async function mountRemote(view, api, isCurrent, route) {
     ['unit:' + (item.id || item.unit_id), '监测边界 · ' + item.name]);
   const sourceNames = Object.fromEntries((units.sources || []).map(item => [item.id, item.title]));
   at('zone').innerHTML = options([...design, ...plots]);
+  const ledger = view.querySelector('details.campaign');
+  if (ledger && route.params.get('ledger')==='1') ledger.open = true;
   const requested = route.params.get('unit_id') ? 'unit:' + route.params.get('unit_id') : route.params.get('zone_id');
   const initialZone = [...design,...plots].some(([id]) => id === requested) ? requested : null;
   at('zone').value = initialZone || design.find(row => row[0] === 'south-w500-e3000')?.[0] || design[0][0];
+  zonePicker(at('zone'));
   let initialPair = route.params.get('pair_id');
   let layer = ['before','after'].includes(route.params.get('layer')) ? route.params.get('layer') : 'change';
 
   function saveSelection(pair) {
     if (currentRequest.geojson) return;
     const scope = currentRequest.unit_id ? {unit_id:currentRequest.unit_id} : {zone_id:currentRequest.zone_id};
-    route.saveRoute({...scope, pair_id:pair ?? '', layer});
+    route.saveRoute({...scope, pair_id:pair ?? '', layer, ...(ledger?.open ? {ledger:'1'} : {}),
+      ...(route.params.get('study')==='south' && scope.zone_id==='south-w500-e3000' ? {study:'south'} : {})});
   }
 
   async function renderMap(pair, layer) {
     const token = ++mapToken;
     const parameters = {...currentRequest, pair_id:pair.id};
-    at('map-status').textContent = '正在读取选定栅格…';
+    at('map-status').textContent = '正在绘制盖度图…';
     try {
       const data = parameters.geojson ? await api(endpoint + 'map', parameters) :
         await api(endpoint + 'map?' + query(parameters));
       if (isCurrent() && token === mapToken) {
-        drawMap(at('map'), data, layer);
-        at('map-status').textContent = data.width ? '' : '此范围内没有归档像元中心。';
+        const canvas=at('map');
+        canvas.paint=()=>drawMap(canvas,data,layer);
+        canvas.paint();
+        at('map-status').textContent = data.width ? '' : '请扩大范围，至少覆盖一个影像像元的中心。';
       }
     } catch (error) {
       if (isCurrent() && token === mapToken) at('map-status').textContent = error.message;
@@ -319,33 +368,47 @@ export async function mountRemote(view, api, isCurrent, route) {
       }
     };
     at('verification').disabled = true;
+    if(zone.local){
+      at('result').innerHTML='<h3>'+esc(zone.name)+'</h3><div data-local></div>';
+      mountSamples(at('result').querySelector('[data-local]'),zone.local,zone.id,requestedPair,p=>saveSelection(p.id));
+      return;
+    }
     if (!zone.comparisons.length) {
-      at('result').innerHTML = '<h3>' + esc(zone.name) + '</h3><p>' + esc(zone.status) + '</p>';
+      at('result').innerHTML = '<h3>' + esc(zone.name) + '</h3><p>' + esc(zone.status === '仅定位' ? '仅定位 · 查看工程边界与设计面积' : zone.status) + '</p>';
+      if (zone.status==='仅定位'){
+        const link=document.createElement('a');
+        link.href='#xilutian?zone_id='+encodeURIComponent(zone.id);
+        link.textContent='打开分区评估 ↗';
+        at('result').append(link);
+      }
       saveSelection('');
       return;
     }
     const scopeNote = '<h3>' + esc(zone.name) + '</h3><p class="remote-note">' +
-      esc(zone.scope_type) + (sourceNames[zone.source_id] ? ' · 边界来源 ' + esc(sourceNames[zone.source_id]) : '') +
-      ' · 水平投影几何 ' + area(zone.projected_geometry_ha) + ' · 归档网格内像元中心计 ' +
-      area(zone.scope_ha) + ' · 归档网格外几何 ' + area(zone.outside_archive_geometry_ha) +
+      esc(zone.scope_type==='设计参考核心' ? '分区分析范围' : zone.scope_type) + (sourceNames[zone.source_id] ? ' · 边界来源 ' + esc(sourceNames[zone.source_id]) : '') +
+      ' · 边界面积 ' + area(zone.projected_geometry_ha) + ' · 影像统计面积 ' +
+      area(zone.scope_ha) + (zone.outside_archive_geometry_ha > 0 ? ' · 影像范围外 ' + area(zone.outside_archive_geometry_ha) : '') +
       '</p>';
     at('dates').innerHTML = '<label>时间对照<select data-r="pair">' +
-      options([['','请选择时间对照'],...zone.comparisons.map(item => [item.id, item.label])]) +
+      options([['','请选择时间对照'],...zone.comparisons.map(item => [item.id, item.label.replaceAll('固定足迹','共同观测区').replace('盛夏全过境 · 逐像元中位数','盛夏多景合成 · 盖度中位数')])]) +
       '</select></label><label>自选基期<select data-r="before">' +
       options(study.scenes.map(item => [item.date, item.date])) + '</select></label>' +
       '<label>自选评估期<select data-r="after">' + options(study.scenes.map(item => [item.date, item.date])) +
-      '</select></label><button data-r="custom" type="button">计算两景</button>';
+      '</select></label><button data-r="custom" type="button">对比两景</button>';
     at('result').innerHTML = '<div data-r="pair-result"></div>' + scopeNote +
+      annualPanel(study.coverage?.zones?.[currentRequest.zone_id]) +
       detail('逐景覆盖分布', sceneDetails(zone, study.methods)) +
-      detail('原生影像质量与缺测', qualityDetails(zone)) +
-      detail('年度与物候序列的固定共同足迹', phenologyDetails(zone)) +
+      detail('影像质量与缺测面积', qualityDetails(zone)) +
+      detail('历年同一范围的季节变化', phenologyDetails(zone)) +
       detail('坡度、坡向、坡位与地类背景', layersDetails(zone)) +
-      detail('跨季与后续同季保持', remaining(zone)) +
-      detail('Landsat 年度地类跨源对照', landsatDetails(zone));
+      detail('增绿和减绿区域的持续时间', remaining(zone)) +
+      detail('年度地类筛查（Landsat）', landsatDetails(zone));
     const drawPair = pair => {
       saveSelection(pair.id);
-      at('before').value = pair.before_dates[0];
-      at('after').value = pair.after_dates.at(-1);
+      if (!pair.id.startsWith('summer_census')) {
+        at('before').value = pair.before_dates[0];
+        at('after').value = pair.after_dates.at(-1);
+      }
       const preset = zone.comparisons.some(item => item.id === pair.id);
       at('pair').options[0].textContent = preset ? '请选择时间对照' : '自选时段';
       at('pair').value = preset ? pair.id : '';
@@ -354,14 +417,13 @@ export async function mountRemote(view, api, isCurrent, route) {
       at('plan').disabled = at('verify').disabled = !singlePair;
       verificationPair = pair.id;
       at('verify-window').textContent = singlePair
-        ? '双期抽样与误差采用 ' + pair.before_dates[0] + ' 和 ' + pair.after_dates[0] +
-          ' 的共同足迹。独立参考采集日期与卫星过境最多相差 3 日。'
-        : '此对照包含多景合成。抽样和盖度误差核验需要前后各一景，请选择单景日期对。';
+        ? '抽样范围取 ' + pair.before_dates[0] + ' 和 ' + pair.after_dates[0] +
+          ' 的共同观测区。实测日期与卫星过境日期最多相差 3 天。'
+        : '请在基期和评估期各选一景影像，开展抽样和盖度核验。';
       const x = pair.methods.snap;
-      const last = zone.observations.find(s => s.date === pair.after_dates.at(-1))?.methods.snap;
+      const last = pair.after_summary || zone.observations.find(s => s.date === pair.after_dates.at(-1))?.methods.snap;
       const dateNote = '<p class="remote-note">基期 ' + esc(pair.before_dates.join('、')) +
-        ' · 评估期 ' + esc(pair.after_dates.join('、')) + ' · 固定足迹日期 ' +
-        esc(pair.footprint_dates.slice().sort().join('、')) + '</p>';
+        ' · 评估期 ' + esc(pair.after_dates.join('、')) + ' · 盖度变化以百分点（pp）计</p>';
       const metrics = '<div class="remote-metrics" aria-label="盖度统计 · 10 m">' +
         metric('共同有效面积', x.common_ha) + metric('缺测面积', x.missing_ha) +
         metric('平均变化', x.delta.mean, 'pp') + metric('增加 ≥ 10 pp', x.gain_ha) +
@@ -369,16 +431,16 @@ export async function mountRemote(view, api, isCurrent, route) {
         '</div>';
       at('pair-result').innerHTML = metrics +
         '<div class="remote-grid"><section><div class="remote-map-head"><h3>覆盖变化图 · 10 m</h3><label>图层<select data-r="layer">' +
-        options([['change','增损与缺测'],['before','前期覆盖度'],['after','后期覆盖度']]) +
+        options([['change','增减与缺测'],['before','前期覆盖度'],['after','后期覆盖度']]) +
         '</select></label></div><canvas data-r="map" width="640" height="335" aria-label="选定范围的 SNAP FCOVER 增损和缺测栅格"></canvas>' +
         '<p class="remote-note" data-r="map-status" role="status"></p>' +
         '<div class="remote-legend" data-r="legend"></div></section><section><h3>覆盖度分布<span class="panel-count">' +
-        esc(pair.after_dates.at(-1)) + ' · ha</span></h3>' +
+        esc(pair.after_summary ? '评估期多景合成' : pair.after_dates.at(-1)) + ' · ha</span></h3>' +
         histogram(last, study.thresholds.histogram_cutpoints_pct) +
         '<dl class="remote-breakdown">' +
-        '<div><dt>逐景低覆盖</dt><dd>' + area(last?.low_cover_ha) + '</dd></div>' +
-        '<div><dt>逐景缺测</dt><dd>' + area(last?.missing_ha) + '</dd></div>' +
-        '<div><dt>共同足迹低覆盖</dt><dd>' + area(x.before_low_cover_ha) + ' → ' + area(x.after_low_cover_ha) + '</dd></div>' +
+        '<div><dt>评估期低覆盖</dt><dd>' + area(last?.low_cover_ha) + '</dd></div>' +
+        '<div><dt>评估期缺测</dt><dd>' + area(last?.missing_ha) + '</dd></div>' +
+        '<div><dt>同一区域低盖度面积</dt><dd>' + area(x.before_low_cover_ha) + ' → ' + area(x.after_low_cover_ha) + '</dd></div>' +
         '</dl><h3>绿色投影面积<span class="panel-count">共同范围 · 估算值</span></h3>' +
         '<dl class="remote-breakdown">' +
         '<div><dt>增加</dt><dd class="gain">' + area(x.gain_cover_ha) + '</dd></div>' +
@@ -386,7 +448,9 @@ export async function mountRemote(view, api, isCurrent, route) {
         '<div><dt>净变化</dt><dd>' + (x.net_cover_ha > 0 ? '+' : '') + area(x.net_cover_ha) + '</dd></div>' +
         '</dl></section></div>' + dateNote +
         detail('覆盖模型与两期分布', compareDetails(pair, study.methods)) +
-        detail('同足迹方法差异与地形校正', differenceDetails(pair, study.methods));
+        detail('同一范围内的估测差异与地形校正', differenceDetails(pair, study.methods));
+      const canvas=at('map');
+      gridSwitch(canvas.previousElementSibling,()=>canvas.paint?.());
       const showLayer = () => {
         layer = at('layer').value;
         saveSelection(pair.id);
@@ -412,7 +476,7 @@ export async function mountRemote(view, api, isCurrent, route) {
     async function compute(pair_id, expected) {
       const current = () => isCurrent() && scopeToken === selectionToken && expected === comparisonToken;
       at('notice').textContent = '';
-      clearPair('正在计算两景的共同足迹…');
+      clearPair('正在计算两期共同观测面积…');
       try {
         const parameters = {...currentRequest, pair_id};
         const pair = parameters.geojson ? await api(endpoint + 'comparison', parameters) :
@@ -464,6 +528,7 @@ export async function mountRemote(view, api, isCurrent, route) {
     initialPair = null;
     const id = at('zone').value;
     const prefix = id.split(':')[0];
+    at('phenology-body').dispatchEvent(new CustomEvent('engineering-zone',{detail:id}));
     try {
       if (prefix === 'upload') {
         const featureIndex = Number(id.split(':')[1]);
@@ -496,6 +561,7 @@ export async function mountRemote(view, api, isCurrent, route) {
       uploaded = data.zones;
       at('zone').innerHTML = options([...design, ...plots, ...uploaded.map((item, i) => ['upload:' + i, '上传 · ' + item.name])]);
       at('zone').value = 'upload:0';
+      zonePicker(at('zone'));
       await select();
     } catch (error) {
       if (isCurrent()) at('notice').textContent = error.message;
@@ -511,7 +577,7 @@ export async function mountRemote(view, api, isCurrent, route) {
       if (!data.rows.length) throw Error('当前两期没有共同有效像元。');
       csvDownload(data.rows, '西露天矿-' + zone.id + '-' + data.pair_id.replaceAll(':', '-') + '-分层抽样.csv');
       at('validation').textContent = '抽中 ' + data.rows.length + ' 个像元。可抽样面积 ' +
-        area(data.population_ha) + '，共同足迹外 ' + area(data.unobserved_ha) + '。';
+        area(data.population_ha) + '，共同观测区外 ' + area(data.unobserved_ha) + '。';
     } catch (error) {
       if (isCurrent() && expected === comparisonToken) at('validation').textContent = error.message;
     }
@@ -520,7 +586,7 @@ export async function mountRemote(view, api, isCurrent, route) {
     const expected = comparisonToken;
     try {
       const file = at('csv').files[0];
-      if (!file) throw Error('请选择已填写的 UTF-8 样本 CSV。');
+      if (!file) throw Error('请选择填写好的样本表（CSV）。');
       const parameters = {...planSettings(), use_sampling_plan:at('designed').checked};
       const samples_csv = await file.text();
       if (!isCurrent() || expected !== comparisonToken) return;
@@ -531,4 +597,5 @@ export async function mountRemote(view, api, isCurrent, route) {
     }
   };
   await select();
+  if (isCurrent() && route.params.get('study')==='south') at('phenology').open=true;
 }

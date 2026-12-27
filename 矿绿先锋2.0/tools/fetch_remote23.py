@@ -1,5 +1,4 @@
 """Crop published Copernicus DSM and CLCD references without pulling national mosaics."""
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 
@@ -17,7 +16,9 @@ SOURCES = {
     "dsm": ("https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/"
             "Copernicus_DSM_COG_10_N41_00_E123_00_DEM/Copernicus_DSM_COG_10_N41_00_E123_00_DEM.tif"),
     **{f"clcd{year}": f"https://zenodo.org/api/records/18180184/files/CLCD_v01_{year}_albert.tif/content"
-       for year in (2021, 2025)},
+       for year in range(2018, 2026)},
+    **{f"io{y}": f"https://lulctimeseries.blob.core.windows.net/lulctimeseriesv003/lc{y}/51T_{y}0101-"
+                   + (f"{y}1231" if y>=2024 else f"{y+1}0101") + ".tif" for y in (2021,2025)},
 }
 
 
@@ -46,7 +47,8 @@ def crop(key):
             profile = dict(driver="GTiff", width=values.shape[1], height=values.shape[0], count=1,
                            dtype=source.dtypes[0], crs=source.crs, nodata=source.nodata,
                            transform=transform(window, source.transform), compress="deflate")
-    target = OUT / f"{key}.tif"
+    target = (ROOT/"data/coverage" if key.startswith("io") else OUT) / f"{key}.tif"
+    target.parent.mkdir(exist_ok=True,parents=True)
     temp = target.with_suffix(".part.tif")
     with rasterio.open(temp, "w", **profile) as destination:
         destination.write(values, 1, masked=True)
@@ -57,5 +59,7 @@ def crop(key):
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    with ThreadPoolExecutor(3) as pool:
-        list(pool.map(crop, sys.argv[1:] or SOURCES))
+    from tools.cog_tiles import Pool, sat
+    sat._OPENER = Pool()
+    for key in sys.argv[1:] or SOURCES:
+        crop(key)

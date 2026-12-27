@@ -39,17 +39,17 @@ class InspectionTests(unittest.TestCase):
     def test_catalog_reproduces_published_candidate_areas_and_missing_frame(self):
         summary = self.get('summary')
         periods = summary['periods']
-        self.assertEqual(len(periods), 87)
-        self.assertEqual(sum(row['status'] == 'available' for row in periods), 76)
-        self.assertEqual(sum(row['candidate_count'] for row in periods), 498)
+        self.assertEqual(len(periods), 172)
+        self.assertEqual(sum(row['status'] == 'available' for row in periods), 153)
+        self.assertEqual(sum(row['candidate_count'] for row in periods), 1041)
         self.assertEqual(summary['validation_status'], 'awaiting_independent_field_records')
         product = self.get('patches', {**self.scope, 'include_frame': '1'})
-        self.assertAlmostEqual(product['period']['increase_candidate_ha'], 19.65215, places=5)
-        self.assertAlmostEqual(product['period']['decrease_candidate_ha'], 15.3874, places=5)
-        self.assertAlmostEqual(product['period']['unsupported_ha'], 6.61637, places=5)
+        self.assertAlmostEqual(product['period']['increase_candidate_ha'], 20.2077348, places=5)
+        self.assertAlmostEqual(product['period']['decrease_candidate_ha'], 15.9104301, places=5)
+        self.assertAlmostEqual(product['period']['unsupported_ha'], 5.7729792, places=5)
         self.assertAlmostEqual(sum(row['properties']['area_ha'] for row in product['frame']),
                                product['period']['observed_ha'], places=5)
-        self.assertEqual(product['period']['population_by_stratum'], {'candidate': 66, 'no_candidate': 41})
+        self.assertEqual(product['period']['population_by_stratum'], {'candidate': 64, 'no_candidate': 42})
         missing = next(row for row in periods if row['status'] == 'insufficient_observations')
         missing_product = self.get('patches', {**missing, 'include_frame': '1'})
         self.assertEqual(missing_product['period']['candidate_count'], 0)
@@ -140,8 +140,8 @@ class InspectionTests(unittest.TestCase):
         estimates = result['estimates']
         self.assertEqual(result['status'], 'estimated')
         self.assertAlmostEqual(estimates['precision']['estimate'], .5)
-        self.assertAlmostEqual(estimates['recall']['estimate'], 66 / (66 + 41))
-        self.assertAlmostEqual(estimates['missed_positive_units']['estimate'], 20.5)
+        self.assertAlmostEqual(estimates['recall']['estimate'], 64 / (64 + 42))
+        self.assertAlmostEqual(estimates['missed_positive_units']['estimate'], 21.0)
         self.assertIsNotNone(estimates['recall']['ci95'])
         self.assertEqual(result['person_hours'], 4)
         self.assertEqual(result['change_sample_units'], 2)
@@ -164,8 +164,8 @@ class InspectionTests(unittest.TestCase):
 
     def test_qualified_on_demand_pair_yields_geometries_and_a_valid_frame(self):
         pairs = self.get('pairs')
-        self.assertEqual(pairs['count'], 713)
-        self.assertEqual(sum(row['preset'] for row in pairs['pairs']), 76)
+        self.assertEqual(pairs['count'], 4329)
+        self.assertEqual(sum(row['preset'] for row in pairs['pairs']), 153)
         key = 'b72417e52d12eebbda8f0c65'
         indexed = next(row for row in pairs['pairs'] if row['period_id'] == key)
         self.assertFalse(indexed['preset'])
@@ -175,7 +175,7 @@ class InspectionTests(unittest.TestCase):
         self.assertAlmostEqual(period['common_land_ha'], indexed['common_land_ha'], places=5)
         self.assertAlmostEqual(sum(row['properties']['area_ha'] for row in product['frame']), period['observed_ha'], places=5)
         self.assertEqual(len({row['properties']['sample_unit_id'] for row in product['frame']}), len(product['frame']))
-        self.assertEqual(len(product['features']), 22)
+        self.assertEqual(len(product['features']), 21)
         target = next(row['properties'] for row in product['features'] if row['properties']['route'] == 'observe')
         feature = self.get('patch', {'period_id':key,'id':target['occurrence_id'],'version_id':target['version_id']})
         self.assertEqual(feature['feature']['properties']['version_id'], target['version_id'])
@@ -281,8 +281,8 @@ class InspectionTests(unittest.TestCase):
         opener = build_opener(ProxyHandler({}))
         with opener.open(URL, timeout=8) as response:
             result = json.load(response)
-        self.assertEqual(result['period']['candidate_count'], 34)
-        self.assertEqual(len(result['features']), 35)
+        self.assertEqual(result['period']['candidate_count'], 38)
+        self.assertEqual(len(result['features']), 39)
         for path in ('tasks','tasks/OLD-RECORD','effort'):
             forbidden = f'http://127.0.0.1:{server.server_port}/api/pro/inspection/{path}'
             request = Request(forbidden, data=b'{"action":"dispatch"}', headers={'X-Ecology-Token': self.app.token})

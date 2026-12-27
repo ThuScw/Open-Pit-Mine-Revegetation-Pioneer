@@ -27,6 +27,12 @@ FLAG_DESCRIPTION = "quality_code"
 QUALITY = {"source_unusable": 0, "geometry_unresolved": 1, "outside_reflectance_domain": 2,
            "outside_angle_domain": 3, "extreme_output_rejected": 4, "valid": 5,
            "clipped_low_to_zero": 6, "clipped_high_to_one": 7}
+RECENT_PAIRS = (
+    ("autumn_2025_2026", "秋季同日", "2025-10-19", "2026-10-19"),
+    ("november_2025_2026", "落叶后同日", "2025-11-23", "2026-11-23"),
+    ("summer_2025_2026", "盛夏同期", "2025-08-15", "2026-08-20"),
+    ("spring_2025_2026", "春季同日", "2025-05-12", "2026-05-12"),
+)
 TIME_PAIRS = (
     ("spring", "2021-05-18", "2025-05-27"),
     ("summer", "2021-07-17", "2025-07-11"),
@@ -135,7 +141,7 @@ class Fcover:
         return {"official_reference_cases": golden, "scalar_cases": len(samples), "scalar_max_absolute_error": error}
 
 
-def interpolate_angle(element, x, y):
+def interpolate_angle(element, x, y, *, skip_empty=False):
     step_x = float(element.findtext("COL_STEP"))
     step_y = float(element.findtext("ROW_STEP"))
     values = np.array([np.fromstring(line.text, sep=" ") for line in element.findall("Values_List/VALUES")])
@@ -145,11 +151,15 @@ def interpolate_angle(element, x, y):
     if np.any(j < 0) or np.any(i < 0) or np.any(j + 1 >= values.shape[1]) or np.any(i + 1 >= values.shape[0]):
         raise ValueError("Raster centres are outside the angle grid")
     if not np.isfinite(values[i.min():i.max() + 2, j.min():j.max() + 2]).any():
+        if skip_empty:
+            return None
         return np.full((len(rows), cols.size), np.nan)
     wx, wy = cols - j, rows - i
-    top = (1 - wx) * values[i, j] + wx * values[i, j + 1]
-    bottom = (1 - wx) * values[i + 1, j] + wx * values[i + 1, j + 1]
-    return (1 - wy) * top + wy * bottom
+    # Many raster rows share one pair of angle nodes. Interpolate those rows once.
+    offset = i.min()
+    rows = np.arange(offset, i.max()+2)[:, None]
+    strip = (1 - wx) * values[rows, j] + wx * values[rows, j + 1]
+    return (1 - wy) * strip[(i-offset).ravel()] + wy * strip[(i-offset+1).ravel()]
 
 
 def scene_angles(path, profile):
@@ -171,7 +181,9 @@ def scene_angles(path, profile):
         azimuth = np.full(shape, np.nan)
         coverage = np.zeros(shape, dtype="uint8")
         for detector in root.findall(f'.//Viewing_Incidence_Angles_Grids[@bandId="{band}"]'):
-            z = interpolate_angle(detector.find("Zenith"), x, y)
+            z = interpolate_angle(detector.find("Zenith"), x, y, skip_empty=True)
+            if z is None:
+                continue
             a = interpolate_angle(detector.find("Azimuth"), x, y)
             has_values = np.isfinite(z) & np.isfinite(a)
             if has_values.any():
@@ -301,7 +313,7 @@ def corners_wgs84(profile):
     return [[round(x, 10), round(y, 10)] for x, y in zip(lon, lat)]
 
 
-def process_scene(directory, destination, manifest, models, zones):
+def process_scene(directory, destination, manifest, models, zones, *, previews=True):
     scene = load_json(directory / "scene.json")
     item_id = scene["item_id"]
     xml_info = manifest["inputs"][item_id]
@@ -310,7 +322,11 @@ def process_scene(directory, destination, manifest, models, zones):
         raise ValueError(f"Angle metadata checksum mismatch {xml}")
     model_id = f"{item_id.split('_')[0]}_10m"
     bands, clear, profile = read_scene(directory, scene)
-    angles, angle_metadata = scene_angles(xml, profile)
+    if not previews and not clear.any():
+        angles = [np.full(clear.shape, np.nan)] * 3
+        angle_metadata = {"status": "no_clear_input"}
+    else:
+        angles, angle_metadata = scene_angles(xml, profile)
     geometry_ok = np.all(np.isfinite(angles), axis=0)
     features = np.moveaxis(np.array(bands + angles), 0, -1)
     valid = clear & geometry_ok
@@ -334,8 +350,9 @@ def process_scene(directory, destination, manifest, models, zones):
     save_raster(raster, profile.copy(), (retrieved, baseline, delta, flag_layer), scene["scene_id"], manifest["snap_commit"])
     preview = raster_directory / f"{stem}_fcover.png"
     difference = raster_directory / f"{stem}_difference.png"
-    save_preview(preview, retrieved, FCOVER_COLORS)
-    save_preview(difference, delta, DIFFERENCE_COLORS)
+    if previews:
+        save_preview(preview, retrieved, FCOVER_COLORS)
+        save_preview(difference, delta, DIFFERENCE_COLORS)
     zone_stats = {zone_id: summarize(mask, clear, retrieved, baseline, flag_layer) if mask is not None else None
                   for zone_id, mask in zone_masks(zones, profile)}
     coverage = summarize(np.ones(clear.shape, dtype=bool), clear, retrieved, baseline, flag_layer)
@@ -343,8 +360,8 @@ def process_scene(directory, destination, manifest, models, zones):
         "scene_id": scene["scene_id"], "item_id": item_id, "acquired_utc": scene["acquired_utc"], "model": model_id,
         "angle_source": xml_info, "angle_geometry": angle_metadata, "extent": coverage, "zones": zone_stats,
         "raster": raster.relative_to(destination).as_posix(), "raster_sha256": sha(raster),
-        "fcover_preview": preview.relative_to(destination).as_posix(),
-        "delta_preview": difference.relative_to(destination).as_posix(),
+        "fcover_preview": preview.relative_to(destination).as_posix() if previews else None,
+        "delta_preview": difference.relative_to(destination).as_posix() if previews else None,
         "fcover_preview_legend": preview_legend(FCOVER_COLORS, "%", "SNAP FCOVER green ground cover"),
         "delta_preview_legend": preview_legend(DIFFERENCE_COLORS, "percentage points", "SNAP FCOVER minus NDVI FVC"),
         "corners_wgs84": corners_wgs84(profile), "corners_order": "NW NE SE SW [longitude, latitude]",
@@ -353,10 +370,10 @@ def process_scene(directory, destination, manifest, models, zones):
     }
 
 
-def compare_dates(scenes, zones, destination):
+def compare_dates(scenes, zones, destination, pairs=TIME_PAIRS):
     by_date = {scene["acquired_utc"][:10]: scene for scene in scenes}
     output = []
-    for season, before, after in TIME_PAIRS:
+    for season, before, after in pairs:
         if before not in by_date or after not in by_date:
             continue
         first, last = (by_date[date] for date in (before, after))

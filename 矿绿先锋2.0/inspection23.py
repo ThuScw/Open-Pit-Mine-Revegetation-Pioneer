@@ -388,7 +388,7 @@ def review_update(app, identifier, body):
         db.execute('BEGIN IMMEDIATE')
         review, legacy = get_review(db, identifier)
         if legacy:
-            raise ValueError('历史现场证据仅供查阅。')
+            raise ValueError('历史现场证据已归档，当前记录为只读。')
         events = review['events']
         if action == 'revisit' and not any(event['action'] == 'field_check' for event in events):
             raise ValueError('登记首次现场复核后即可记录复访。')
@@ -458,7 +458,7 @@ def sample_update(app, identifier, body):
         sample = get_row(db, 'sample', identifier)
         campaign = get_row(db, 'campaign', sample['campaign_id'])
         if campaign.get('protocol') != SAMPLE_PROTOCOL:
-            raise ValueError('旧口径盲核记录仅供查阅。')
+            raise ValueError('旧版盲核记录已归档，当前记录为只读。')
         outcome = body.get('outcome')
         if outcome not in ('positive', 'negative', 'unknown'):
             raise ValueError('请选择检出减弱变化、未检出减弱变化或无法核定。')

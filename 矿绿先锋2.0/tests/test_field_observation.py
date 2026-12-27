@@ -28,6 +28,15 @@ class DirectFieldObservation(unittest.TestCase):
         self.work = App(ROOT,home/'state')
         self.demo = App(ROOT,home/'state_demo')
 
+    def test_mine_species_are_reference_names_not_observations(self):
+        vegetation = self.work.snapshot()["mine_vegetation"]
+        self.assertEqual(vegetation["names"], ["刺槐", "柳树", "山楂树", "尖把梨", "沙棘树", "紫穗槐"])
+        for scope in ({}, {"zone_id":"west-28-5"}, {"zone_id":"south-w500-e3000"}):
+            field = handle_field_get(self.work, "summary", scope)
+            self.assertEqual(field["mine_vegetation"], vegetation)
+            self.assertEqual(field["observations"], [])
+            self.assertEqual(field["comparisons"], [])
+
     def test_source_plot_survey_without_construction(self):
         first = handle_field_get(self.work,'summary',{})
         self.assertEqual(first['observations'],[])

@@ -1,4 +1,7 @@
+import {mapDate, imagery} from './imagery.js';
+
 export const mineBasemap = {
+  date: mapDate,
   url: '/assets/mine_truecolour.png',
   northwest: [123.839777, 41.860781],
   northeast: [123.920492, 41.860163],
@@ -24,4 +27,30 @@ export function drawMineBasemap(ctx, image, project) {
   );
   ctx.drawImage(image, 0, 0);
   ctx.restore();
+}
+
+const byId = new Map(imagery.map(item=>[item.id,item]));
+export const photoFor = date => byId.get(date) ?? imagery.find(item=>item.date===date);
+export const recentPhoto = imagery.find(item => item.cloud < 5) || imagery[0];
+export function photoLabel(photo) {
+  const tags = photo.date===photo.id?[]:[photo.satellite];
+  if (photo === imagery[0]) tags.push('最新');
+  if (photo.date === mapDate) tags.push('秋季对照');
+  if (photo.snow > 5) tags.push('积雪');
+  if (photo.cloud >= 5) tags.push('云影 ' + Math.round(photo.cloud) + '%');
+  return [photo.date, ...tags].join(' · ');
+}
+
+export function photoOptions(selected, pair=[]) {
+  const priority = [...new Set([...pair, imagery[0].date, recentPhoto.date, '2026-11-23', mapDate, '2026-08-20', '2026-05-12'])];
+  const groups = new Map([['重点日期', priority.map(photoFor).filter(Boolean)]]);
+  for (const item of imagery) {
+    if (priority.some(date=>photoFor(date)===item)) continue;
+    const month = item.date.slice(0,4)+' 年';
+    if (!groups.has(month)) groups.set(month, []);
+    groups.get(month).push(item);
+  }
+  return [...groups].map(([title,items]) => '<optgroup label="'+title+'">'+items.map(item =>
+    '<option value="'+item.id+'"'+(photoFor(selected)===item?' selected':'')+'>'+photoLabel(item)+'</option>'
+  ).join('')+'</optgroup>').join('');
 }

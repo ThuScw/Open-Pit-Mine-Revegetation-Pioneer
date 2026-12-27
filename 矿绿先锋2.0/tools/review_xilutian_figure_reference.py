@@ -133,7 +133,7 @@ def published_coverage(samples, layer_path, review_digest):
         "published_layer": {"id": layer["id"], "date": layer["date"], "scene_id": layer["scene_id"],
                             "sha256": sha256(raw_layer).hexdigest(), "resolution_m": layer["resolution_m"]},
         "protocol": {
-            "interpretation": "仅核对附图5目视类别与同位置正式发布遥感图；图件拍摄日期未知，只能作为辅助一致性。",
+            "interpretation": "将附图 5 目视类别与同位置遥感分类逐项对照。图件拍摄日期未知。",
             "candidate_v2_1": "2021盛夏20米空间留出光谱分层图，代码4表示未定；有效发布范围核对包含未定像元。",
             "baseline_v2_0": "配对成立时使用同一过境同一20米格网的固定NDVI端点FVC，FVC≥0.5归入植被。",
             "minimum_published_chip_area_fraction": .8,

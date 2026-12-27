@@ -1,3 +1,4 @@
+import {zonePicker,gridSwitch,drawGrids,drawZones} from './regions.js';
 import {drawMineBasemap, mineBasemap} from './mine-basemap.js';
 
 const endpoint = '/api/pro/field';
@@ -6,12 +7,12 @@ const n = (value, suffix = '') => value == null ? '—' : `${Number(value).toLoc
 const o = (key,title) => `<option value="${h(key)}">${h(title)}</option>`;
 const label = key => ({tree:'乔木',shrub:'灌木',herb:'草本',mine:'矿区样方',reference:'参照样方',field:'现场记录',
   policy:'规划依据',standard:'评估标准',design_reference:'公开设计参考',official_summary:'官方公开信息',historical_review:'历史资料',
-  assessment_boundary:'已归档空间依据',
-  none:'未做个体计数',standing:'现状个体计数',known_cohort:'同一批固定个体复查',spring:'春',summer:'夏',autumn:'秋',winter:'冬',
+  assessment_boundary:'已归档的边界资料',
+  none:'未计数',standing:'本次植株计数',known_cohort:'同一批固定个体复查',spring:'春',summer:'夏',autumn:'秋',winter:'冬',
   layer:'该层整体',species:'指定物种',unclassified:'未分类',pure:'纯生',mixed:'混生',not_detected:'未检出目标种',
   fixed_plot_repeat:'固定样方复测',matched_reference:'同期参照',inside_reference:'落入参考图示',outside_reference:'参考图示外',
-  unassigned:'未关联参考区',comparator:'参照样方',boundary_changed:'旧边界关联',bundled:'随包公开原件',workspace:'现场归档',
-  external:'官方原址',external_file:'外部原件指纹'}[key] || key || '—');
+  unassigned:'未关联参考区',comparator:'参照样方',boundary_changed:'调查时边界',bundled:'公开资料原件',workspace:'现场归档',
+  external:'官方原址',external_file:'外部原件'}[key] || key || '—');
 const info = message => `<p class="eg-quiet">${h(message)}</p>`;
 const section = (title,body,copy='') => `<section class="panel eg-panel"><header class="panel-head"><div><h2>${h(title)}</h2>${copy?info(copy):''}</div></header>${body}</section>`;
 const table = (columns,rows,empty) => !rows.length ? `<div class="panel-body">${info(empty)}</div>` :
@@ -26,7 +27,7 @@ function sourceText(data,id,version=null) {
   const title = h(row.title);
   const source = /^https?:\/\//.test(row.url || '') ? `<a href="${h(row.url)}" target="_blank" rel="noopener">${title}</a>` : title;
   const files=row.attachments?.filter(file=>version==null||file.source_version===version) || [];
-  return `${source}<br><small>${h(row.locator)}${version==null?'':` · 调查引用 v${version}`}</small>${files.length ? `<br>${files.map(localLink).join('<br>')}` : ''}`;
+  return `${source}<br><small>${h(row.locator)}${version==null?'':` · 调查时版本 ${version}`}</small>${files.length ? `<br>${files.map(localLink).join('<br>')}` : ''}`;
 }
 
 const coords = geometry => geometry?.type==='Point' ? geometry.coordinates.map(value=>Number(value).toFixed(6)).join(', ') : '面状样方';
@@ -62,12 +63,8 @@ function mapField(canvas,data) {
       ctx.fillRect(0,0,canvas.width,canvas.height);
       canvas.dataset.basemap = 'ready';
     }
-    ctx.setLineDash([6,4]);
-    ctx.strokeStyle='#e5e6d8';
-    ctx.lineWidth=1.5;
-    path(zonePieces);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    drawZones(ctx,point,data.scope.zone_id,1.4);
+    drawGrids(ctx,point,1.65);
     for (const plot of footprints) {
       ctx.fillStyle=plot.role==='mine'?'#86e3b3':'#f6cd80';
       ctx.strokeStyle='#162630';
@@ -111,9 +108,20 @@ function mapField(canvas,data) {
     ctx.font='18px system-ui';
     ctx.fillText('↑ 北',canvas.width-58,26);
   }
+  gridSwitch(canvas.previousElementSibling,draw);
   image.onload = () => { if (canvas.isConnected) draw(); };
   image.src = mineBasemap.url;
   draw();
+}
+
+export function mineFlora(vegetation,overview=false) {
+  if(!vegetation?.names?.length)return '';
+  const names=vegetation.names.map(name=>`<li>${h(name)}</li>`).join('');
+  return `<aside class="mine-flora" aria-label="矿区主要树种">
+    <strong><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20 3C16 7 5 3 5 13a7 7 0 0 0 7 7c8 0 10-9 8-17Z"/><path d="M3 22c2-5 5-8 12-12"/></svg>矿区主要树种</strong>
+    <ul>${names}</ul>${overview?'<a href="#field?tab=samples">现场观测 ↗</a>':''}
+  </aside>`;
 }
 
 function observations(data) {
@@ -121,24 +129,27 @@ function observations(data) {
   const samples = data.observations;
   const count = samples.filter(s=>s.role==='mine').length;
   const refs = samples.length-count;
-  return `<div class="eg-top"><section class="panel"><div class="panel-head"><h2>${samples.length?'观测时的样方位置':'已登记样方位置'}</h2></div><canvas data-field-map class="eg-map" width="1100" height="480" aria-label="样方和参考区定位图">样方位置可在下方表格核对。</canvas><div class="eg-map-legend field-legend"><span>参考区轮廓</span><span>矿区样方</span><span>参照样方</span></div></section>
-    ${section('当前观测范围',`<div class="panel-body eg-counts"><div><small>样方</small><strong>${plots.length}</strong></div><div><small>矿区观测</small><strong>${count}</strong></div><div><small>参照观测</small><strong>${refs}</strong></div><div><small>含未知个体的调查</small><strong>${samples.filter(s=>s.unknown_count>0).length}</strong></div>${info(data.sample_extent)}</div>`)}</div>
-    ${section('现场样方观测',table(['样方与日期','层次与对象','有效 / 样方 m²','总体 / 目标 / 裸露盖度','查 / 活 / 死 / 未知','生存或成活口径','调查原始证据'],samples.map(s=>[
-      `${h(s.plot_name)}<br>${h(s.date)} · ${h(label(s.role))}<br><small>${h(coords(s.geometry))}<br>${h(s.stratum)}${s.unit_match_status==='boundary_changed'?' · 旧边界关联':''}</small>`,
+  const top=`<div class="eg-top"><section class="panel"><div class="panel-head"><h2>${samples.length?'观测时的样方位置':'已登记样方位置'}</h2></div><canvas data-field-map class="eg-map" width="1100" height="480" aria-label="样方和参考区定位图">样方位置可在下方表格核对。</canvas><div class="eg-map-legend field-legend"><span>Sentinel-2 · ${mineBasemap.date}</span><span>工程地块</span><span>矿区样方</span><span>参照样方</span></div></section>
+    ${section('现场调查汇总',`<div class="panel-body eg-counts"><div><small>样方</small><strong>${plots.length}</strong></div><div><small>矿区观测</small><strong>${count}</strong></div><div><small>参照观测</small><strong>${refs}</strong></div><div><small>存活情况待核实（次）</small><strong>${samples.filter(s=>s.unknown_count>0).length}</strong></div>${mineFlora(data.mine_vegetation)}</div>`)}</div>`;
+  const add=`<div class="panel eg-bar"><span>现场样方观测</span>
+    <button type="button" class="primary" data-field-tab="register">录入调查资料</button></div>`;
+  if(!plots.length&&!samples.length)return top+add;
+  return top+(samples.length?section('现场样方观测',table(['样方与日期','层次与对象','调查 / 样方面积（m²）','总体 / 目标 / 裸露盖度','调查 / 存活 / 死亡 / 未知','存活情况','原始记录'],samples.map(s=>[
+      `${h(s.plot_name)}<br>${h(s.date)} · ${h(label(s.role))}<br><small>${h(coords(s.geometry))}<br>${h(s.stratum)}${s.unit_match_status==='boundary_changed'?' · 调查时边界':''}</small>`,
       `${h(label(s.layer))} · ${h(s.species)}<br><small>${h(label(s.scope))} · ${h(s.method)}</small>`,`${n(s.effective_area_m2)} / ${n(s.plot_area_m2)}`,
       `${n(s.cover_pct,'%')} / ${n(s.target_cover_pct,'%')} / ${n(s.bare_pct,'%')}`,[s.sampled_count,s.alive_count,s.dead_count,s.unknown_count].map(v=>n(v)).join(' / '),
-      `${h(label(s.count_basis))}${s.count_basis==='known_cohort'?`<br>已判定 ${n(s.survival_known_pct,'%')}<br>含未知区间 ${n(s.survival_lower_pct,'%')} 至 ${n(s.survival_upper_pct,'%')}<br><small>固定个体始于 ${h(s.cohort_start_date)}</small>`:s.count_basis==='standing'?`<br>现状已判定个体存活占比 ${n(s.known_alive_fraction_pct,'%')}`:''}`,
+      `${h(label(s.count_basis))}${s.count_basis==='known_cohort'?`<br>已核实植株成活率 ${n(s.survival_known_pct,'%')}<br>成活率范围 ${n(s.survival_lower_pct,'%')} 至 ${n(s.survival_upper_pct,'%')}<br><small>固定个体始于 ${h(s.cohort_start_date)}</small>`:s.count_basis==='standing'?`<br>已核实植株存活占比 ${n(s.known_alive_fraction_pct,'%')}`:''}`,
       `${sourceText(data,s.source_id,s.source_version)}<br><small>${h(s.observer)}${s.document_version?` · ${h(s.document_version)}`:''}</small>`
-    ]),'当前范围暂无现场样方观测。可登记实际位置、日期和原始调查。'),'已判定口径以活株加死株作分母。同一批固定个体复查的全样本区间以下界全死、上界全活处理未知个体。')}
-    ${section('当前登记样方的位置与尺度',table(['样方名称/编号','角色与参考范围','点位或范围','样方面积','来源'],plots.map(p=>[
+    ]))):add)+
+    section('样方位置与面积',table(['样方名称/编号','角色与参考范围','点位或范围','样方面积','来源'],plots.map(p=>[
       `${h(p.name)}<br><small>${h(p.id)}</small>`,`${h(label(p.role))}<br><small>${h(label(p.zone_relation))}${p.location_note?` · ${h(p.location_note)}`:''}</small>`,
       `${h(coords(p.geometry))}<br><small>定位误差 ${n(p.location_error_m,' m')}</small>`,
       n(p.plot_area_m2,' m²'),sourceText(data,p.source_id)
-    ]),'当前范围暂无已登记的样方。'))}
-    ${section('固定样方复测与同期参照',table(['对照方式','调查对象','调查日期','复测 / 参照日期','总盖度变化','目标盖度变化','裸露盖度变化'],data.comparisons.map(r=>[
+    ]),'未登记样方'))+
+    (data.comparisons.length?section('固定样方复测与同期参照',table(['对照方式','调查对象','调查日期','复测 / 参照日期','总盖度变化','目标盖度变化','裸露盖度变化'],data.comparisons.map(r=>[
       h(label(r.kind)),`${h(label(r.layer))} · ${h(r.species)}`,`${h(r.date)}<br><small>${h(r.plot_id)}</small>`,`${h(r.comparison_date)}<br><small>${h(r.comparison_plot_id)}</small>`,
       n(r.cover_delta_pp,' pp'),n(r.target_cover_delta_pp,' pp'),n(r.bare_delta_pp,' pp')
-    ]),'当前范围暂无同口径的复测或参照。'),'按位置、调查方法、植被层及有效面积匹配。参照样方还须同季、同一匹配组且调查相差不超过30天。')}`;
+    ])),'同期参照 · 同组同季，调查日期相隔不超过 30 天'):'');
 }
 
 const templates = {
@@ -151,12 +162,12 @@ const templates = {
     cohort_start_date:null,cohort_label:null,cohort_source_id:null,phenology:null,notes:null}
 };
 const titles = {sources:'现场来源',plots:'样方位置',surveys:'现场调查'};
-const fields = {id:'记录编号',title:'原始证据标题',issuer:'调查或记录单位',date:'调查日期',document_version:'文件版本',locator:'原表编号、页或照片名',scope:'物种统计口径或证据适用范围',
-  url:'证据网址',notes:'现场说明',name:'样方名称',role:'样方角色',zone_id:'参考分区（可选）',unit_id:'已有空间边界（可选）',source_id:'现场证据来源',
+const fields = {id:'记录编号',title:'资料名称',issuer:'调查或记录单位',date:'调查日期',document_version:'文件版本',locator:'原表编号、页或照片名',scope:'调查对象与范围',
+  url:'资料链接',notes:'现场说明',name:'样方名称',role:'样方角色',zone_id:'参考分区（可选）',unit_id:'已有空间边界（可选）',source_id:'调查资料来源',
   geometry:'WGS84 GeoJSON 点或面',plot_area_m2:'样方面积 m²',location_error_m:'定位误差 m',stratum:'坡位、底材或群落分层',
   location_note:'位置及参考区归属依据',match_group:'同期参照匹配组',plot_id:'调查样方',season:'季节',layer:'植被层次',species:'物种或群落对象',
   method:'现场方法',observer:'调查人或调查单位',effective_area_m2:'有效调查面积 m²',cover_pct:'同层总盖度 %',target_cover_pct:'目标盖度 %',
-  bare_pct:'裸露盖度 %',canopy_continuity_pct:'乔木林冠连续性 %',community_type:'组成记录',count_basis:'个体计数口径',sampled_count:'抽查个体数',
+  bare_pct:'裸露盖度 %',canopy_continuity_pct:'乔木林冠连续性 %',community_type:'组成记录',count_basis:'植株计数方式',sampled_count:'抽查个体数',
   alive_count:'存活个体数',dead_count:'死亡个体数',unknown_count:'无法判定个体数',regeneration_count:'更新个体数',
   cohort_start_date:'固定个体起始记录日期',cohort_label:'固定个体清单、标签或编号',cohort_source_id:'固定个体起始来源',phenology:'物候和观测条件'};
 
@@ -185,18 +196,18 @@ function download(payload,name) {
 }
 
 function registerView() {
-  return section('登记原始现场观测',`<div class="panel-body eg-editor"><div class="eg-bar">
+  return section('登记现场调查',`<div class="panel-body eg-editor"><div class="eg-bar">
     <label>类别 <select data-field-category>${Object.entries(titles).map(([key,text])=>o(key,text)).join('')}</select></label>
-    <label>本地版本 <select data-field-existing>${o('','新建')}</select></label></div><form data-field-form>
-    <div class="eg-fields" data-field-fields></div><div class="eg-bar"><button class="primary">保存</button><output data-field-feedback role="status"></output></div></form>
-    <details class="eg-import"><summary>批量导入</summary><p>先取得现场原件，再登记来源、样方和调查。填写模板中的 records，可把三类记录放在同一个 JSON 中。</p>
+    <label>选择记录 <select data-field-existing>${o('','新建')}</select></label></div><form data-field-form>
+    <div class="eg-fields" data-field-fields></div><div class="eg-bar"><button type="submit" class="primary">保存</button><output data-field-feedback role="status"></output></div></form>
+    <details class="eg-import"><summary>批量导入</summary><p>下载模板后填写资料来源、样方位置和现场调查。三类记录可以一并导入。</p>
       <label>选择 JSON 文件 <input type="file" accept=".json" data-field-import-file></label>
       <textarea aria-label="批量导入 JSON" data-field-import-body></textarea><div class="eg-bar"><button data-field-template type="button">下载所选类别模板</button>
       <button data-field-import type="button" class="primary">导入 JSON</button><output data-field-import-feedback role="status"></output></div></details></div>`,
-    '样方按现场位置和尺度登记。现场调查只需要样方、日期、调查方法与原始记录。');
+    '先登记资料来源和样方位置，再选择样方录入调查结果。');
 }
 
-function bindRegister(view,api,recordData,state,refresh,current) {
+function bindRegister(view,api,recordData,state,refresh,current,vegetation) {
   const form=view.querySelector('[data-field-form]'), draft=view.querySelector('[data-field-fields]');
   const category=view.querySelector('[data-field-category]'), existing=view.querySelector('[data-field-existing]');
   const feedback=view.querySelector('[data-field-feedback]'), importFeedback=view.querySelector('[data-field-import-feedback]');
@@ -214,6 +225,22 @@ function bindRegister(view,api,recordData,state,refresh,current) {
       if (type==='json') return `<label class="eg-wide">${caption}<textarea name="${key}" spellcheck="false" placeholder="可直接填写上方经纬度，或在此粘贴 WGS84 GeoJSON 点或面">${h(value==null||value.type==='Point'?'':JSON.stringify(value))}</textarea></label>`;
       return `<label>${caption}<input name="${key}" type="${type}" ${type==='number'?'step="any"':''} ${key==='id'&&prior?'readonly':''} value="${h(value)}"></label>`;
     }).join('');
+    if (category.value==='surveys' && vegetation?.names?.length) {
+      const species=form.elements.species;
+      const shortcuts=vegetation.names.map(name=>`<button type="button" data-species="${h(name)}">${h(name)}</button>`).join('');
+      species.placeholder='选择下方树种或输入其他名称';
+      species.closest('label').insertAdjacentHTML('afterend',
+        `<div class="eg-wide species-choices" role="group" aria-label="矿区树种快选"><span>矿区树种快选</span>${shortcuts}</div>`);
+      const buttons=draft.querySelectorAll('[data-species]');
+      const highlight=()=>buttons.forEach(button=>button.setAttribute('aria-pressed',
+        String(form.elements.scope.value==='species'&&button.dataset.species===species.value.trim())));
+      buttons.forEach(button=>button.onclick=()=>{
+        species.value=button.dataset.species;
+        form.elements.scope.value='species';
+        highlight();
+      });
+      species.oninput=form.elements.scope.onchange=highlight;
+    }
     if (category.value==='plots') {
       const lng=prior?.geometry?.type==='Point'?prior.geometry.coordinates[0]:'';
       const lat=prior?.geometry?.type==='Point'?prior.geometry.coordinates[1]:'';
@@ -221,12 +248,20 @@ function bindRegister(view,api,recordData,state,refresh,current) {
       draft.querySelector('[name="geometry"]').parentElement.insertAdjacentHTML('beforebegin',coordinates);
     }
     for (const select of draft.querySelectorAll('select')) select.value=(prior?prior[select.name]:templates[category.value][select.name])||'';
+    if(category.value==='plots')zonePicker(form.elements.zone_id,{optional:true});
+    if(category.value==='surveys'){
+      // The surveyor chooses the observed layer independently of the common name.
+      if(!prior)form.elements.layer.value='';
+      form.elements.layer.required=true;
+      form.elements.layer.options[0].textContent='请选择植被层次';
+      form.elements.species.oninput?.();
+    }
   }
   show();
   category.onchange=()=>{state.category=category.value;existing.value='';show();};
   existing.onchange=show;
   form.onsubmit=async event=>{
-    event.preventDefault();const button=form.querySelector('button');button.disabled=true;
+    event.preventDefault();const button=form.querySelector('button[type="submit"]');button.disabled=true;
     try{
       const values=new FormData(form), type=category.value;
       const row=Object.fromEntries(Object.keys(templates[type]).map(key=>{
@@ -240,7 +275,7 @@ function bindRegister(view,api,recordData,state,refresh,current) {
       const prior=recordData.records[type].find(r=>r.id===existing.value);
       if(prior)row.version=prior.version;
       await api(`${endpoint}/${type}`,row);
-      if(current())await refresh('已保存现场证据。');
+      if(current())await refresh('调查记录已保存。');
     }catch(error){if(current())feedback.textContent=error.message;}
     finally{button.disabled=false;}
   };
@@ -266,10 +301,9 @@ function referencesView(data,state) {
     <button data-field-verify ${items.length?'':'disabled'} type="button">校验归档</button><button data-field-backup ${items.some(a=>['workspace','bundled'].includes(a.delivery))?'':'disabled'} type="button">备份原件</button></div>
     <form class="eg-bar" data-field-file-form><label>现场照片、原表或坐标文件 <input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.webp,.geojson,.json,.csv,.txt,.docx,.xlsx" required ${allowed?'':'disabled'}></label>
     <button class="primary" ${allowed?'':'disabled'}>归档现场原件</button></form><output data-field-file-feedback role="status"></output></div>`,
-    '选择已登记的现场来源后上传。每件最多10 MiB，同名文件保留历史版本。规划和标准用作评估依据。')+
-    section('附件版本与校验值',table(['来源','文件版本','保存方式','时间','SHA-256'],items.map(a=>[
-      h(data.sources.find(s=>s.id===a.source_id)?.title||a.source_id),localLink(a),h(label(a.delivery)),h(a.uploaded_at||a.fingerprinted_at||'—'),
-      `<code class="eg-sha">${h(a.sha256||'待取得')}</code>`
+    '选择资料来源后上传原件。每个文件最大 10 MiB，同名文件保留历史版本。')+
+    section('已归档的调查资料',table(['来源','文件版本','保存方式','归档时间'],items.map(a=>[
+      h(data.sources.find(s=>s.id===a.source_id)?.title||a.source_id),localLink(a),h(label(a.delivery)),h(a.uploaded_at||a.fingerprinted_at||'—')
     ]),'暂无归档文件。'))+section('现场与公开来源',table(['名称和定位','来源类别','适用信息'],data.sources.filter(s=>!state.source||s.id===state.source).map(s=>[
       sourceText(data,s.id),h(label(s.evidence_role||s.kind)),`${h(s.issuer)}<br>${h(s.scope)}`
     ]),'暂无来源记录。'));
@@ -300,7 +334,7 @@ function bindReferences(view,api,data,state,refresh,current) {
   view.querySelector('[data-field-backup]').onclick=event=>perform(event.currentTarget,async()=>{
     const response=await fetch(path('backup'));
     if(!response.ok)throw Error((await response.json()).error||'备份未完成');
-    const blob=await response.blob();if(current()){download(blob,'复绿观测原件备份.zip');feedback.textContent='已生成带 SHA-256 清单的备份。';}
+    const blob=await response.blob();if(current()){download(blob,'复绿观测原件备份.zip');feedback.textContent='原件和核对清单已备份。';}
   });
 }
 
@@ -329,8 +363,8 @@ export async function mountFieldObservations(view,api,isCurrent,route) {
         <label>样方 <select name="plot">${o('','全部样方')}${registeredPlots.map(p=>o(p.id,p.name)).join('')}</select></label>
         <label>起始日期 <input type="date" name="after" value="${h(state.after)}"></label>
         <label>截止日期 <input type="date" name="before" value="${h(state.before)}"></label><button>应用筛选</button><output data-field-filter-status role="status"></output></form>`:'';
-      view.innerHTML=`<div class="engineering23" data-field-observations><header class="page-heading"><div><h1>复绿现场观测</h1><p>用固定样方、现场照片和调查原表核对矿区植被覆盖与物种组成。</p></div><div class="heading-actions">
-        <span class="tag">${data.mode==='demo'?'演示工作区 · 合成样本':'正式工作区'}</span><button type="button" data-field-export>导出观测证据</button></div></header>
+      view.innerHTML=`<div class="engineering23" data-field-observations><header class="page-heading"><div><h1>复绿现场观测</h1></div><div class="heading-actions">
+        ${data.mode==='demo'?'<span class="tag">演示工作区 · 模拟样方</span>':''}<button type="button" data-field-export>导出调查记录</button></div></header>
         <div class="eg-tabs">${Object.entries(tabs).map(([key,title])=>`<button type="button" data-field-tab="${key}" aria-pressed="${state.tab===key}">${h(title)}</button>`).join('')}</div>
         ${selector}${message?`<p class="eg-feedback" role="status">${h(message)}</p>`:''}<div class="eg-content">${state.tab==='samples'?observations(data):state.tab==='register'?registerView():referencesView(data,state)}</div></div>`;
       for(const button of view.querySelectorAll('[data-field-tab]'))button.onclick=()=>{state.tab=button.dataset.fieldTab;refresh();};
@@ -338,6 +372,7 @@ export async function mountFieldObservations(view,api,isCurrent,route) {
       if(state.tab==='samples'){
         const form=view.querySelector('[data-field-filters]');
         for(const key of ['zone','unit','plot'])form.elements[key].value=state[key];
+        zonePicker(form.elements.zone);
         form.elements.zone.onchange=()=>{
           form.elements.unit.replaceChildren(new Option('全部监测范围',''));
           form.elements.plot.replaceChildren(new Option('全部样方',''));
@@ -353,7 +388,7 @@ export async function mountFieldObservations(view,api,isCurrent,route) {
           refresh();
         };
         mapField(view.querySelector('[data-field-map]'),data);
-      }else if(state.tab==='register')bindRegister(view,api,editable,state,refresh,current);
+      }else if(state.tab==='register')bindRegister(view,api,editable,state,refresh,current,data.mine_vegetation);
       else bindReferences(view,api,data,state,refresh,current);
     }catch(error){if(current()){view.innerHTML=`<div class="panel panel-body"><p role="alert">${h(error.message)}</p><button type="button" data-field-retry>重新加载</button></div>`;
       view.querySelector('[data-field-retry]').onclick=()=>refresh();}}

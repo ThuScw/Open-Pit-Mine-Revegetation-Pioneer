@@ -76,6 +76,20 @@ def flatten_observation(row, scene, inventory=None):
     return item
 
 
+def inventory_record(meta):
+    return {"scene_id": meta.get("scene_id") or meta["id"], "acquired_at": meta.get("acquired_utc") or meta["datetime"],
+            "platform": meta["platform"], "collection": meta.get("source"), "tile": meta.get("tile"),
+            "asset_id": meta.get('asset_item_id'), "bbox": meta.get("bbox_wgs84") or meta.get("bbox"),
+            "resolution_m": meta.get("pixel_m"), "integrity": meta.get("sha256") or fingerprint(meta),
+            "kind": "imported", **product_availability(meta)}
+
+
+def series_key(algorithm_hash, plot, inventory):
+    return fingerprint([CACHE_VERSION, algorithm_hash, plot["geometry"], plot.get("target_fvc"),
+                        plot.get("exclusions"), [(s["scene_id"], s["integrity"], s["available_at"],
+                                                  s["available_basis"]) for s, _ in inventory]])
+
+
 class GreenWorkbench:
     def __init__(self, app):
         self.app = app
@@ -98,18 +112,26 @@ class GreenWorkbench:
 
     def inventory(self, plot=None):
         from satellite_sources import list_imported
-        records = list(self.archive)
-        for meta in list_imported(self.root):
+        index_path = self.root/'data/coverage/optical_index.json'
+        if index_path.is_file():
+            index = json.loads(index_path.read_text(encoding='utf8'))
+            records = [(s,self.root/'data/imported'/s['scene_id']/'scene.json') for s in index]
+            # A published full extent replaces older narrow crops and 20 m previews.
+            published = {s['scene_id'].split('--')[0] for s in index}
+            assets = {s['asset_id'] for s in index}
+            acquisition = {(s['asset_id'][:3],s['acquired_at'][:10]) for s in index}
+            records.extend((s,p) for s,p in self.archive if s['scene_id'] not in assets and
+                           (s['scene_id'][:3],s['acquired_at'][:10]) not in acquisition)
+        else:
+            published = set()
+            records = list(self.archive)
+        for meta in list_imported(self.root, skip_products=published):
             key = meta.get("scene_id") or meta["id"]
             relpath = meta.get("manifest") or meta["tif"]
             path = (self.root / relpath).resolve()
             if not path.is_relative_to(self.root / "data/imported") or not path.is_file():
                 continue
-            records.append(({"scene_id": key, "acquired_at": meta.get("acquired_utc") or meta["datetime"],
-                "platform": meta["platform"], "collection": meta.get("source"), "tile": meta.get("tile"),
-                "bbox": meta.get("bbox_wgs84") or meta.get("bbox"), "resolution_m": meta.get("pixel_m"),
-                "integrity": meta.get("sha256") or fingerprint(meta), "kind": "imported",
-                **product_availability(meta)}, path))
+            records.append((inventory_record(meta), path))
         if plot:
             west, south, east, north = plot_bbox(plot)
             records = [(s, p) for s, p in records if not s.get("bbox")
@@ -123,9 +145,7 @@ class GreenWorkbench:
         inventory = self.inventory(plot)
         # Precomputed default series can be reused by plots with the same footprint.
         # Cache keys include source hashes and calibration-relevant plot attributes.
-        cache_key = fingerprint([CACHE_VERSION, self.algorithm_hash, plot["geometry"], plot.get("target_fvc"),
-                                 plot.get("exclusions"), [(s["scene_id"], s["integrity"], s["available_at"],
-                                                           s["available_basis"]) for s, _ in inventory]])
+        cache_key = series_key(self.algorithm_hash, plot, inventory)
         saved = self.app.state / "greening_cache" / (cache_key + ".json")
         bundled = self.root / "data/validated_series" / (cache_key + ".json")
         with self.series_lock:
@@ -151,7 +171,7 @@ class GreenWorkbench:
                 "summaries": period_summaries(rows), "baseline_comparison": seasonal_deviation(rows),
                 "scenes": [s for s, _ in inventory], "bins": time_bins(rows, hours, day),
                 "hours": hours, "missing_time_count": 0, "timezone": "Asia/Shanghai",
-                "calibration": {"status": "assumed", "label": "缺少独立样方，FVC 使用试算端点"},
+                "calibration": {"status": "assumed", "label": "默认按裸土和全覆盖植被的 NDVI 估算盖度"},
                 "cache_key": cache_key}
 
     def compare(self, body):
@@ -197,7 +217,7 @@ class GreenWorkbench:
                  if reference_match(plot, other, as_of)]
         result["peer_comparison"] = peer_comparison(native, peers)
         if any(r["n"] and r["mae"] >= r["baseline_mae"] for r in result["backtests"]):
-            result["recommendations"].append("部分提前量的年度回放误差未优于历年峰值中位数；该试算暂不支持据此调整绿化计划。")
+            result["recommendations"].append("部分预测期的平均误差达到或超过历年峰值中位数法，可在回测表中比较各期误差。")
         return result
 
     def discover(self, body):

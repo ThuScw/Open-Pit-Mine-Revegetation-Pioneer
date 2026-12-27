@@ -267,9 +267,9 @@ def overview(app, data, params):
             'zones':reference_zones(data['zones']), 'units':[u for u in data['units'] if not selected_zone or u['zone_id'] == selected_zone],
             'sources':data['sources'], 'attachments':data['attachments'],
             'plots':[row for row in plots if within(row) and (not plot or plot['id'] == row['id'])],
+            'mine_vegetation':app.mine_vegetation,
             'observations':rows, 'comparisons':[row for row in comparisons(all_rows) if row['survey_id'] in ids],
-            'sample_extent':'结果适用于已调查样方及记录的面积；样方观测本身不能代表整个矿坑。',
-            'gaps':[] if rows else [{'id':'field-evidence-needed','name':'当前范围待取得现场样方证据',
+            'gaps':[] if rows else [{'id':'field-evidence-needed','name':'添加现场样方记录',
                     'detail':'录入实际位置和日期、样方及有效面积、分层物种与盖度、原始照片或调查表。'}]}
 
 

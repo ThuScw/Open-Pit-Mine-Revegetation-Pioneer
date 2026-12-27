@@ -20,7 +20,7 @@ from rasterio.transform import from_origin, rowcol, xy
 from rasterio.warp import reproject, transform, transform_geom
 
 from version import VERSION
-from xilutian_fcover import QUALITY, read_scene
+from xilutian_fcover import QUALITY, RECENT_PAIRS, read_scene
 
 CHANGE_PP = 10
 LOW_COVER_PCT = 30
@@ -272,6 +272,14 @@ class Archive:
         self.landsat = {}
         self.extra = {}
         self.pair_options = dict(PAIR_BY_ID)
+        self.coverage_dir = root/"data/coverage"
+        assessment = self.coverage_dir/"assessment.json"
+        self.campaign = read_json(assessment) if assessment.exists() else None
+        if self.campaign:
+            years = self.campaign["years"]
+            first, last = (tuple(years[y]["dates"]) for y in ("2021","2025"))
+            if len(first)>=2 and len(last)>=2:
+                self.pair_options["summer_census"] = ("summer_census","盛夏全过境 · 逐像元中位数",first,last,first+last)
         comparison = read_json(fcover / "comparison.json")
         originals = {}
         for path in sorted((self.study / "imagery" / "data" / "imported").glob("*/scene.json")):
@@ -313,16 +321,27 @@ class Archive:
                     self.illumination[day] = illumination
                     self.scenes[day]["methods"].extend(["ndvi_clear", "terrain_ndvi"])
                     self.scenes[day]["terrain_coefficients"] = coefficients
+        phase_gaps = set()
+        # The ledger counts distinct satellites. Date-only analyses choose the
+        # acquisition with most usable pixels if two satellites cross on one day.
+        support = {}
         for path in sorted((root / "data" / "remote23" / "extra").glob("*.json")):
             scene = read_json(path)
             day = scene.get("acquired_utc", "")[:10]
             raster = path.with_suffix(".tif")
-            if not day or day in self.scenes or not raster.exists():
+            count = scene["extent"]["paired_pixels"]
+            if not day or day in self.values or not raster.exists() or count <= support.get(day,-1):
                 continue
+            support[day] = count
+            phase_gaps.discard(day)
+            fractions = [z["paired_fraction_of_scope"] or 0 for z in scene["zones"].values() if z]
+            if not fractions or np.median(fractions) < .8:
+                phase_gaps.add(day)
             self.extra[day] = raster
             self.scenes[day] = {"date": day, "scene_id": scene["scene_id"], "item_id": scene["item_id"],
                                 "acquired_utc": scene["acquired_utc"], "raster_sha256": scene["raster_sha256"],
-                                "source": "Copernicus Sentinel-2 L2A / Earth Search",
+                                "source": "Copernicus Sentinel-2 L2A / " + ("Planetary Computer"
+                                    if "blob.core.windows.net" in scene["angle_source"].get("url","") else "Earth Search"),
                                 "methods": ["snap", "ndvi"]}
         self.scenes = dict(sorted(self.scenes.items()))
         self.phase_dates = {phase: {} for phase in ("spring", "summer", "autumn")}
@@ -331,7 +350,7 @@ class Archive:
             phase = ("spring" if month == 5 or (month == 6 and day[-2:] <= "15") else
                      "summer" if month == 7 or (month == 8 and day[-2:] <= "15") else
                      "autumn" if month == 10 else None)
-            if phase:
+            if phase and day not in phase_gaps:
                 self.phase_dates[phase].setdefault(day[:4], []).append(day)
         other_summer = [day for day in self.phase_dates["summer"].get("2025", []) if day != SUMMER[1]]
         if other_summer:
@@ -350,6 +369,17 @@ class Archive:
                 pair_id = f"{phase}_2021_{year}"
                 self.pair_options[pair_id] = (pair_id, f"{base[5:]} 物候窗口 · 2021—{year}",
                                               (base,), (day,), (base, day))
+        recent = {}
+        for name, label, first, last in RECENT_PAIRS:
+            if first in self.scenes and last in self.scenes:
+                recent[name] = (name, label, (first,), (last,), (first, last))
+        if self.campaign:
+            first, last = (tuple(self.campaign["years"][y]["dates"]) for y in ("2025","2026"))
+            if min(len(first), len(last)) >= 2:
+                name = "summer_census_2026"
+                recent[name] = (name, "盛夏多景合成", first, last, first+last)
+        self.pair_options = {**recent, **self.pair_options}
+        self.default_pair_id = next(iter(self.pair_options))
         for year in (2021, 2025):
             path = root / "data" / "remote23" / f"clcd{year}.tif"
             if path.is_file():
@@ -397,6 +427,8 @@ class Archive:
 
     def pairs(self, pair_id):
         _, _, before_dates, after_dates, required = self.pair_spec(pair_id)
+        if pair_id in ("summer_census", "summer_census_2026"):
+            return self.census_pair(before_dates[0][:4], after_dates[0][:4])
         values = {day: self.scene_arrays(day)[0] for day in required}
         by_method = {}
         for method in METHODS:
@@ -407,6 +439,20 @@ class Archive:
             last = np.mean([values[day][method] for day in after_dates], axis=0)
             by_method[method] = first, last, common
         return by_method
+
+    @lru_cache(maxsize=2)
+    def census_pair(self, first="2021", last="2025"):
+        layers=[]
+        for year in (first,last):
+            path = self.coverage_dir/f"summer_{year}.tif"
+            if hashlib.sha256(path.read_bytes()).hexdigest()!=self.campaign["years"][year]["sha256"]:
+                raise ValueError("全过境合成文件校验未通过，请重算")
+            with rasterio.open(path) as src:
+                if any(src.profile[k]!=self.profile[k] for k in ("width","height","transform","crs")):
+                    raise ValueError("合成网格与矿区范围不符")
+                layers.append(src.read((1,2),masked=True).filled(np.nan))
+        return {name:(layers[0][i],layers[1][i],np.isfinite(layers[0][i]) & np.isfinite(layers[1][i]))
+                for i,name in enumerate(("snap","ndvi"))}
 
 
 @lru_cache(maxsize=2)
@@ -632,6 +678,7 @@ def summarise_pair(archive, scope, pair_id, methods=None):
         differences["terrain_vs_snap"] = agreement(archive, scope, terrain_method, methods["snap"])
     return {"id": pair_id, "label": label, "before_dates": list(before), "after_dates": list(after),
             "footprint_dates": list(required), "common_ha": snap["common_ha"],
+            "after_summary": cover_summary(archive, methods["snap"][1], scope) if len(after)>1 else None,
             "common_fraction_of_scope": rounded(snap["common_ha"] / archive.area(scope))
             if scope.any() else None, "missing_ha": snap["missing_ha"], "methods": by_method,
             "method_difference": differences}
@@ -1097,7 +1144,7 @@ def summary(archive, features):
     zones = [zone_result(archive, feature, scopes.get(feature["properties"]["id"]),
                          observations.get(feature["properties"]["id"]),
                          comparisons.get(feature["properties"]["id"])) for feature in features]
-    return {"version": VERSION, "default_pair_id": DEFAULT_PAIR, "methods": METHODS,
+    return {"version": VERSION, "default_pair_id": archive.default_pair_id, "methods": METHODS, "coverage":archive.campaign,
             "scenes": list(archive.scenes.values()), "zones": zones,
             "thresholds": {"change_pp": CHANGE_PP, "low_cover_pct": LOW_COVER_PCT,
                            "histogram_cutpoints_pct": [0, 10, 30, 50, 70, 90, 100],
@@ -1110,7 +1157,12 @@ def summary(archive, features):
 
 def with_history(app, result):
     zones = []
+    from local_monitoring import catalogue, context
+    samples = catalogue(app.root)
     for zone in result["zones"]:
+        local = samples and samples["zones"].get(zone["id"])
+        if local and not zone["geometry"]:
+            zone = {**zone, "status":"局部观测", "local":{**local, "basis": context(local)}}
         history = []
         if zone["geometry"]:
             history = validation_history(app, {"properties": {**zone, "analysis_geometry": zone["geometry"]}})
@@ -1135,6 +1187,10 @@ def compiled_summary(root):
     if not path.is_file():
         return None
     result = read_compiled(path, path.stat().st_mtime_ns)
+    assessment = root / "data/coverage/assessment.json"
+    if assessment.exists() and (not result.get("coverage") or
+                                result["coverage"]!=read_compiled(assessment,assessment.stat().st_mtime_ns)):
+        return None
     if result["version"] == VERSION and result.get("included_extra") == index_inventory(root):
         return result
     return None
@@ -1154,6 +1210,17 @@ def compile_summary(root):
 
 def handle_get(app, action, params):
     root = Path(app.root).resolve()
+    if action == "local_samples.json":
+        from local_monitoring import catalogue, context
+        samples = catalogue(root)
+        if not samples:
+            return {"zones":{}}
+        return {**samples, "zones":{k:{**s,"basis":context(s)} for k,s in samples["zones"].items()}}
+    if action in {"passes.csv","passes.json","catalogue.json","assessment.json"} or action in {
+            f"summer_{year}.tif" for year in range(2018,2027)}:
+        from assessment_report import ReportDocument
+        types = {"csv":"text/csv; charset=utf-8","tif":"image/tiff","json":"application/json; charset=utf-8"}
+        return ReportDocument((root/"data/coverage"/action).read_bytes(),types[action.rsplit(".",1)[1]])
     if action == "phenology" or action.startswith("phenology/"):
         from phenology23 import handle_get as read_phenology
         return read_phenology(root, action, params)

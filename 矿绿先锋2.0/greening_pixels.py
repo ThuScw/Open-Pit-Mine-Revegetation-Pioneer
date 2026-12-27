@@ -258,7 +258,7 @@ def _settings(plot, calibration):
         raise ValueError('FVC 端点须介于 -1 至 1，且裸土端点应低于全覆盖端点')
     parameters = {'mode': 'calibrated' if configured else 'assumed', 'ndvi_soil': soil,
                   'ndvi_vegetation': vegetation, 'version': str(calibration['version']) if configured else 'assumed-v1',
-                  'source': str(calibration['source']) if configured else '演示假设端点，尚缺抚顺当地独立样方核验'}
+                  'source': str(calibration['source']) if configured else '默认裸土与全覆盖植被参照值'}
     supplied_target = plot.get('target_fvc')
     target = float(supplied_target) if supplied_target is not None else None
     user_transition = calibration.get('transition_fvc')
@@ -719,7 +719,7 @@ def compare_plot(root, plot, scenes, *, calibration=None):
     if any(after.time < before.time for before, after in zip(selected, selected[1:])):
         raise ValueError('请选择按采集时刻排序的场景')
     if len({scene.family for scene in selected}) != 1:
-        raise ValueError('Sentinel-2 原生产品与 HLS 需经过本地同步验证后才可做差')
+        raise ValueError('请选择同一系列的影像进行比较，如全部选用 Sentinel-2 或全部选用 HLS')
     parameters, thresholds = _settings(plot, calibration)
     geometry = _plot_geometry(plot)
     cache = {}
@@ -751,12 +751,10 @@ def compare_plot(root, plot, scenes, *, calibration=None):
     retained_ha = _hectares(area, retained) if has_triple else None
     status = 'no_valid' if not comparable else 'partial' if comparable < planned * QUALITY_THRESHOLD else 'accepted'
     warnings = []
-    if parameters['mode'] == 'assumed':
-        warnings.append('覆盖度使用假设端点；面积与转换均为待核验估算。')
     if len({_platform(scene) for scene in selected}) > 1:
-        warnings.append('所选场景来自不同平台；尚未提供当地近同期平台偏差估计。')
+        warnings.append('本次影像来自不同卫星平台。')
     if count > 1 and len({scene.time.astimezone(UTC_PLUS_8).month for scene in selected}) > 1:
-        warnings.append('所选时刻跨月；物候与光照差异可能影响变化判读。')
+        warnings.append('本次影像跨月，复查时请对照植被生长阶段和光照条件。')
     layer_maps = {name: [_matrix(grid, maps[name][1]) for maps in indices]
                   for name in ('ndvi', 'savi', 'evi2', 'fvc')}
     layer_maps['delta_fvc_pp'] = _matrix(grid, delta) if count >= 2 else None

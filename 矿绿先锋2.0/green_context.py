@@ -68,7 +68,7 @@ def seasonal_deviation(rows):
     baseline = median(median(r["fvc"] for r in by_year[y]) for y in years)
     return dict(result, status="matched", reference_fvc=baseline,
                 delta_fvc_pp=(last["fvc"] - baseline) * 100,
-                reason="逐年取同期前后 15 天覆盖度中位数，各年等权；各景有效范围可能略有差异")
+                reason="历年同期盖度取各年同日前后 15 天的盖度中位数，再按年等权平均")
 
 
 def reference_match(plot, other, as_of):

@@ -126,7 +126,7 @@ def transfer_intervals(truth, models, selected, profile):
     return {"unit": "相对频率，差值用百分点", "block_m": BLOCK_METRES, "blocks": len(groups), "interval95": intervals}
 
 
-def transfer(products, grid, path, zone_features, scope_geometry):
+def transfer(products, grid, path, zone_features, scope_geometry, *, audit=None):
     with rasterio.open(path) as src:
         ref = groups(src.read(1, masked=True).filled(0), CLCD_CLASSES)
         profile = src.profile.copy()
@@ -161,6 +161,8 @@ def transfer(products, grid, path, zone_features, scope_geometry):
         mask = geometry_mask([projected], out_shape=shp, transform=profile["transform"], invert=True)
         eligible = mask & overlap & (ref > 0)
         shared = eligible & np.logical_and.reduce([values > 0 for values in models.values()])
+        if audit is not None:
+            audit(scope_id, profile, eligible, shared, ref, models)
         summaries = {}
         for method, estimated in models.items():
             assigned = eligible & (estimated > 0)
@@ -185,8 +187,8 @@ def transfer(products, grid, path, zone_features, scope_geometry):
                         any(row[key] is None or row[key] < .60 for key in ("precision", "recall"))]
         assessments[scope_id] = {"native_30m_cells": int(mask.sum()), "eligible_landsat_cells": int(eligible.sum()),
                                  "paired_cells": int(shared.sum()), "methods": summaries,
-                                 "screening_decision": {"status": "仅作定位，宽类别组成缺乏共同支持" if insufficient else
-                                                        "可作宽类别筛查，定量群落结论需地面样方",
+                                 "screening_decision": {"status": "建议抽查分类薄弱区" if insufficient else
+                                                        "达到宽类别筛查阈值",
                                                         "classes_failing_screen": insufficient},
                                  "binary_spatial_interval": transfer_intervals(ref, models, shared, profile)}
     return assessments
@@ -217,7 +219,7 @@ def spectral_contrast(data, grid, archive, worldcover):
                                        "mean_difference": number((new[support] - old[support]).mean())}
                                  for key, (old, new) in layers.items()} if support.sum() >= 25 else None})
     return {"dates": [ANCHORS[2021][1], ANCHORS[2025][1]], "groups": rows,
-            "interpretation": "这些同地表类别的平均光谱差反映不同过境的观测条件和地表状态，现有数据不能识别辐射一致性、物候与真实地表变化各自的影响。"}
+            "interpretation": "同类地表的过境光谱差综合反映观测条件、物候与地表状态。"}
 
 
 def export_grid(output, year, grid, products, design_areas):
@@ -243,7 +245,7 @@ def export_grid(output, year, grid, products, design_areas):
                    "values": b64encode(values.tobytes()).decode("ascii")}
         write_json(output / f"{name}.json", preview, compact=True)
         metadata.append({"id": name, "year": year, "method": method, "sha256": digest,
-                         "dates": list(ANCHORS[year] if method == "multi" else (ANCHORS[year][1],)),
+                         "dates": list(ANCHORS[year] if method in ("multi","adaptive","grass") else (ANCHORS[year][1],)),
                          "footprint_dates": list(ANCHORS[year]),
                          "zones": {zone_id: {"area_ha": number(area.sum()),
                                             "class_area_ha": {code: number(area[values == code].sum())
@@ -367,9 +369,7 @@ def local_phase(archive, features):
             "catalog_scenes": len(archive.scenes), "tracks": tracks, "comparisons": comparisons}
 
 
-def build(root=ROOT):
-    output = root / REL
-    output.mkdir(exist_ok=True, parents=True)
+def classification_inputs(root=ROOT):
     archive = Archive(root)
     study = archive.study
     scene_dir = study / "imagery" / "data" / "imported"
@@ -385,12 +385,25 @@ def build(root=ROOT):
     grid = grids[20]
     data = {year: features([scene_arrays(by_day[day], {20: grid})[20] for day in days])
             for year, days in ANCHORS.items()}
-    reference = references_for_grid(study, grids)["groups"]
+    references = references_for_grid(study, grids)
+    return archive, design, grid, zones, by_day, data, references
+
+
+def build(root=ROOT):
+    output = root / REL
+    output.mkdir(exist_ok=True, parents=True)
+    archive, design, grid, zones, by_day, data, references = classification_inputs(root)
+    reference = references["groups"]
     products, folds = classify(grid, data, reference)
+    import sys
+    from transfer_audit import evaluate
+    adaptive, experiment = evaluate(root, output, archive, design, grid, data, references, products, sys.modules[__name__])
     areas = {f["properties"]["id"]: zones[f["properties"]["id"], 20][0] for f in design}
-    maps = [item for year, raster in products.items() for item in export_grid(output, year, grid, raster, areas)]
+    maps = [item for year, raster in products.items() for item in export_grid(
+        output, year, grid, {**raster,"adaptive":adaptive[year]["adaptive"],"grass":adaptive[year]["grass"]}, areas)]
     comparison = {year: transfer(products[year], grid, archive.landsat[year], design, grid_geometry(grid, 1)) for year in ANCHORS}
     manifest = {
+        "experiment": experiment,
         "anchors": {year: [{"date": day, "id": by_day[day].id, "item_id": by_day[day].item_id,
                             "bands": {name: band.sha256 for name, band in by_day[day].bands.items()}}
                     for day in days] for year, days in ANCHORS.items()},
@@ -419,6 +432,17 @@ def handle_get(root, action, params):
     study = read_json(output / "study.json")
     if action == "phenology":
         return study
+    if action == "phenology/south.csv":
+        from assessment_report import ReportDocument
+        return ReportDocument((output/"south_604.csv").read_bytes(),"text/csv; charset=utf-8")
+    if action == "phenology/transfer.svg":
+        from assessment_report import ReportDocument
+        return ReportDocument((output/"transfer_2025.svg").read_bytes(),"image/svg+xml")
+    if action in ("phenology/transfer.csv","phenology/transfer.tif"):
+        from assessment_report import ReportDocument
+        suffix = action.rsplit(".",1)[1]
+        return ReportDocument((output / ("transfer_2025."+suffix)).read_bytes(),
+                              "image/tiff" if suffix=="tif" else "text/csv; charset=utf-8")
     item_id = params.get("map_id")
     if item_id not in {item["id"] for item in study["maps"]}:
         raise ValueError("请选择已发布的多季图层")

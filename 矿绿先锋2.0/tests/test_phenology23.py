@@ -20,10 +20,10 @@ class PublicationTests(unittest.TestCase):
         cls.app = SimpleNamespace(root=ROOT)
         cls.study = handle_get(cls.app, "phenology", {})
 
-    def test_release_contains_two_years_three_methods_and_quality_bands(self):
+    def test_release_contains_two_years_five_methods_and_quality_bands(self):
         self.assertEqual(self.study["model"]["training_year"], 2021)
         self.assertEqual(self.study["model"]["buffer_m"], 80)
-        self.assertEqual(len(self.study["maps"]), 6)
+        self.assertEqual(len(self.study["maps"]), 10)
         for years in ("2021", "2025"):
             layers = []
             for item in (row for row in self.study["maps"] if str(row["year"]) == years):
@@ -58,7 +58,7 @@ class PublicationTests(unittest.TestCase):
 
     def test_measured_phase_coverage_constraints_and_real_matched_dates(self):
         phase = self.study["phase"]
-        self.assertEqual(phase["catalog_scenes"], 90)
+        self.assertEqual(phase["catalog_scenes"], 675)
         self.assertLess(phase["reference_cells"]["2"], p.MIN_REFERENCE_CELLS)
         self.assertNotEqual(phase["tracks"]["2021"]["3"]["status"], "可对齐")
         self.assertEqual(phase["tracks"]["2023"]["3"]["status"], "可对齐")

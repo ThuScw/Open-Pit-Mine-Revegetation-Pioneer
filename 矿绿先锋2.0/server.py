@@ -67,6 +67,19 @@ class App:
   with (self.root/'data/observations.csv').open(encoding='utf-8-sig') as f:
    for r in csv.DictReader(f):
     self.obs.append({**r,**{k:float(r[k]) if r[k] else None for k in ['ndvi','valid_fraction','land_valid_fraction','water_ha']},'processing_version':'archive-ndwi-v1','quality_threshold':.85,'water_method':'NDWI>0.15; NDVI<0.2; valid_fraction>=0.95'})
+  # Mine-wide reference names stay separate from plot and survey evidence.
+  self.mine_vegetation=read(self.root/'data/mine_vegetation.json',{})
+  dataset=read(self.root/'data/coverage/scene_index.json',{})
+  self.census=None
+  if dataset:
+   coverage=read(self.root/'data/coverage/assessment.json',{})
+   if dataset['ledger_sha256']!=coverage['ledger_sha256']:raise ValueError('请同步更新过境清单和年度评估')
+   self.census={k:coverage[k] for k in ('start','end','annual_counts','sources','ledger_sha256')}
+   self.scenes=dataset['scenes']
+  latest_rows=read(self.root/'data/recent_observations.json',[])
+  years={row['date'][:4] for row in latest_rows}
+  self.obs=[row for row in self.obs if row['date'][:4] not in years]
+  self.obs.extend({**row,'quality_threshold':.85} for row in latest_rows)
   self.latest=max(r['date'] for r in self.obs)
   self.green=GreenWorkbench(self)
  @contextmanager
@@ -107,22 +120,25 @@ class App:
    baseline=statistics.median(refs) if len(refs)>=3 else None
    delta=latest['ndvi']-baseline if baseline is not None else None
    status='tracking';reason='沿生长阶段持续跟踪植被变化'
-   if age>45:status='supplement';reason=f'最近有效观测距评价日 {age} 天，近期观测不足'
-   elif p.get('start_date') and latest['date']<p['start_date']:reason='该期影像纳入修复前基线'
-   elif target.month not in range(5,10):status='seasonal';reason='非主要生长季，按可比物候跟踪'
-   elif delta is not None and delta<-.1:status='check';reason='低于历史同期背景，检查植被覆盖和地表扰动'
-   elif baseline is None:reason='持续积累同季节观测，建立可比背景'
+   if age>45:status='supplement';reason=f'最近有效观测距评价日 {age} 天。请检索近期低云量影像。'
+   elif p.get('start_date') and latest['date']<p['start_date']:reason='这期影像记录了修复前的地表状况。'
+   elif target.month not in range(5,10):status='seasonal';reason='当前处于生长季外，建议对照历年同月的植被情况。'
+   elif delta is not None and delta<-.1:status='check';reason='植被指数低于历史同期，请复查地表扰动和植被覆盖。'
+   elif baseline is None:reason='请补充往年同季影像，建立对照。'
   return {'plot_id':p['id'],'name':p['name'],'as_of':asof,'status':status,'reason':reason,'latest':latest,'baseline':baseline,'baseline_n':len(refs),'delta':delta,'age_days':age,'valid_count':len(good),'total_count':len(rows),'series':good,'surveys':surveys,'algorithm':'seasonal-median-v1','threshold':-.1,'quality_threshold':quality,'boundary_version':p['version'],'run_id':hashlib.sha256(json.dumps([p['id'],p['version'],asof,latest,baseline],sort_keys=True).encode()).hexdigest()[:12]}
  def snapshot(self,asof=None):
   all_scenes=self.green.inventory()
   imported=[{'scene_id':s['scene_id'],'date':parse_acquisition(s['acquired_at']).astimezone(BEIJING).date().isoformat(),'acquired_at':s['acquired_at'],
              'valid_fraction':None,'source':'','collection':s['collection']}
             for s,_ in all_scenes if s['kind']=='imported']
+  # The same product may have been cropped more than once for different plot extents.
+  included={s.get('item_id') for s in self.scenes}
+  imported=list({s['scene_id'].split('--')[0]:s for s in imported if s['scene_id'].split('--')[0] not in included}.values())
   latest=max([self.latest]+[s['date'] for s in imported])
   asof=date(asof or latest);plots=self.plots();assess=[self.assessment(p,asof) for p in plots]
   with self.db() as db:
    jobs=[{**json.loads(r['body']),'id':r['id'],'status':r['status']} for r in db.execute('SELECT * FROM jobs ORDER BY rowid DESC LIMIT 8')]
-  return {'app':'矿绿先锋','instance_id':hashlib.sha256(str(self.state.resolve()).encode('utf-8')).hexdigest()[:20],'version':VERSION,'mode':'demo' if self.state.name in ['state_demo','state_presentation'] else 'work','as_of':asof,'latest_scene':latest,'plots':[self.monitoring_plot(p) for p in plots],'assessments':assess,'records':[r for a in assess for r in a['surveys']],'scenes':sorted(self.scenes+imported,key=lambda s:s['date']),'models':self.models,'metrics':read(self.root/'data/metrics.json',[]),'jobs':jobs}
+  return {'app':'矿绿先锋','instance_id':hashlib.sha256(str(self.state.resolve()).encode('utf-8')).hexdigest()[:20],'version':VERSION,'mode':'demo' if self.state.name in ['state_demo','state_presentation'] else 'work','as_of':asof,'latest_scene':latest,'mine_vegetation':self.mine_vegetation,'plots':[self.monitoring_plot(p) for p in plots],'assessments':assess,'records':[r for a in assess for r in a['surveys']],'census':self.census,'scenes':self.scenes if self.census else sorted(self.scenes+imported,key=lambda s:s['date']),'additional_scenes':imported if self.census else [],'models':self.models,'metrics':read(self.root/'data/metrics.json',[]),'jobs':jobs}
  def save_plot(self,v):
   id=v.get('id');old=self.plot(id) if id else None
   if old and old['kind']=='reference':raise ValueError('历史观测区边界已归档，请新建监测地块')
@@ -198,6 +214,12 @@ class Handler(BaseHTTPRequestHandler):
            '/api/v21/references':'reference_manifest.json','/api/v21/change':'maps/change_patches.geojson',
            '/api/v21/strata':'maps/spectral_strata_2021.geojson','/api/v21/fcover':'fcover/comparison.json'}
     name=files.get(path)
+    if path=='/api/v21/fcover':
+     info=read(directory/name)
+     extra=read(a.root/'data/remote23/cover_index.json',{})
+     info['observations']=sorted(info['observations']+extra.get('observations',[]),key=lambda r:r['acquired_utc'],reverse=True)
+     info['time_pairs']=extra.get('time_pairs',[])+info['time_pairs']
+     return self.send(info)
     if path.startswith('/api/v21/maps/'):
      filename=path.removeprefix('/api/v21/maps/')
      if filename.endswith('.json') and filename[:-5] and all(c.isascii() and (c.isalnum() or c in '-_') for c in filename[:-5]):
@@ -206,6 +228,7 @@ class Handler(BaseHTTPRequestHandler):
      filename=path.removeprefix('/api/v21/rasters/')
      if filename and all(c.isascii() and (c.isalnum() or c in '-_.') for c in filename) and '..' not in filename:
       candidate=directory/'fcover'/'rasters'/filename
+      if not candidate.is_file():candidate=a.root/'data/remote23/extra'/filename
       if candidate.is_file() and candidate.suffix in ('.tif','.png'):
        return self.send(candidate.read_bytes(),ctype='image/png' if candidate.suffix=='.png' else 'image/tiff')
     if name is None or not (directory/name).is_file():return self.send({'error':'未找到 2.1 数据产品'},404)
@@ -223,7 +246,10 @@ class Handler(BaseHTTPRequestHandler):
    if path=='/api/boundaries':return self.send({'type':'FeatureCollection','features':[{'type':'Feature','geometry':p['geometry'],'properties':{k:v for k,v in a.monitoring_plot(p).items() if k!='geometry'}} for p in a.plots()]})
    base=a.root/'web';p=(base/(path.lstrip('/') or 'index.html')).resolve()
    if not p.is_relative_to(base.resolve()) or not p.is_file():return self.send({'error':'未找到页面'},404)
-   return self.send(p.read_bytes(),ctype=mimetypes.guess_type(p.name)[0] or 'application/octet-stream')
+   # The Windows registry can associate .js with text/plain, which blocks ES modules with nosniff.
+   static_types={'.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
+                 '.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.svg':'image/svg+xml'}
+   return self.send(p.read_bytes(),ctype=static_types.get(p.suffix.lower()) or mimetypes.guess_type(p.name)[0] or 'application/octet-stream')
   except RouteNotFound as e:return self.send({'error':str(e)},404)
   except (ValueError,TypeError,KeyError) as e:return self.send({'error':str(e)},400)
   except RuntimeError as e:return self.send({'error':str(e)},409)

@@ -1,4 +1,7 @@
 import hashlib
+import json
+import shutil
+from tempfile import TemporaryDirectory
 from pathlib import Path
 import sys
 import unittest
@@ -36,6 +39,21 @@ class ImportedSourceTests(unittest.TestCase):
                         self.assertEqual(raster.res, (actual[name], actual[name]))
                         self.assertEqual(raster.scales[0], band['scale'])
                         self.assertEqual(raster.offsets[0], band['offset'])
+
+    def test_campaign_native_bands_rebuild_legacy_stack_offline(self):
+        index = json.loads((ROOT / 'data/coverage/optical_index.json').read_text(encoding='utf8'))
+        folder = Path('data/imported') / index[0]['scene_id']
+        with TemporaryDirectory() as tmp:
+            dest = Path(tmp) / folder
+            shutil.copytree(ROOT / folder, dest, ignore=shutil.ignore_patterns('scene.tif'))
+            meta = json.loads((dest / 'scene.json').read_text(encoding='utf8'))
+            result = import_scene(Path(tmp), 's2', meta['item_id'], meta['bbox_wgs84'])
+            self.assertEqual(hashlib.sha256((Path(tmp) / result['tif']).read_bytes()).hexdigest(),
+                             meta['crop_sha256'])
+            with (dest / 'B02.tif').open('ab') as band:
+                band.write(b'invalid')
+            with self.assertRaises(ValueError):
+                import_scene(Path(tmp), 's2', meta['item_id'], meta['bbox_wgs84'])
 
     def test_cached_import_verifies_all_files_without_network(self):
         first = list_imported(ROOT)[0]

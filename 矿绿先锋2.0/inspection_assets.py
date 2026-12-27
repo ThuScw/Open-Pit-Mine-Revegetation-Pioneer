@@ -84,7 +84,7 @@ def rounded(value):
     return round(float(value), 7)
 
 
-def pair_catalog(zone, latest, scenes):
+def pair_catalog(zone, latest, scenes, archived=()):
     combined = {}
 
     def register(pair, scope):
@@ -99,6 +99,9 @@ def pair_catalog(zone, latest, scenes):
     if latest:
         register(latest, 'published_latest_map')
 
+    for item in archived:
+        if item['zone_id']==zone['id'] and (item['before_scene_id'],item['after_scene_id']) not in combined:
+            register(item,'archived')
     nominal = {}
     for after in scenes:
         phase = season(after)
@@ -355,14 +358,17 @@ def comparison_index(catalog, scenes, records, areas):
 def build(root, output, source=None):
     source = source or root / 'data/xilutian21'
     assessment = read_json(source / 'assessment.json')
+    archive_path = root/'data/coverage/historical_periods.json'
+    archived = read_json(archive_path) if archive_path.exists() else []
     boundaries = {feature['properties']['id']: feature for feature in read_json(source / 'design_zones.geojson')['features']}
     active = [{**feature, 'geometry': feature['properties']['analysis_geometry']}
               for feature in boundaries.values() if feature['properties'].get('eligible')]
+    from xilutian_assess import cached_scene_arrays
     inputs = image_inputs(root, source)
     anchor = min((scene.primary_band for scene, _ in inputs), key=lambda band: band.native_m)
     grids, areas = observation_grids(active, anchor)
     grid = grids[20]
-    records = {scene.id: (scene, az) for scene, _ in inputs if 20 in (az := scene_arrays(scene, {20: grid}))}
+    records = {scene.id: (scene, az) for scene, _ in inputs if 20 in (az := cached_scene_arrays(scene, grids))}
     scenes = [record[0] for record in records.values()]
     latest = next((item for item in assessment['maps'] if item['id'] == 'change'), None)
     latest = {**latest, 'season': season(records[latest['after_scene_id']][0])} if latest else None
@@ -392,7 +398,7 @@ def build(root, output, source=None):
         area = areas[zone_id, 20][0]
         cache = {}
         pending, track = [], []
-        for record in pair_catalog(zone, latest, scenes):
+        for record in pair_catalog(zone, latest, scenes, archived):
             pair, scopes = record['pair'], record['scopes']
             period, features, units, trace = compute_period(zone_id, catalog['zones'][-1]['boundary_version'],
                                                           geom, pair, scopes, records, scenes, grid, area, cache)

@@ -123,8 +123,12 @@ class RemoteTests(unittest.TestCase):
         self.assertLess(summary["interval95_pp"]["bias"][0], summary["bias_pp"])
         self.assertGreater(summary["interval95_pp"]["bias"][1], summary["bias_pp"])
         self.assertIsNone(remote.regression_metrics(values[:4])["interval95_pp"])
+        self.assertIn(remote.match_reference_day(self.data, "2025-01-01"),self.data.scenes)
         with self.assertRaises(ValueError):
-            remote.match_reference_day(self.data, "2025-01-01")
+            remote.match_reference_day(self.data, "2017-12-01")
+        with self.assertRaises(ValueError):
+            from types import SimpleNamespace
+            remote.match_reference_day(SimpleNamespace(scenes=["2024-12-31","2025-01-02"]), "2025-01-01")
 
 
 if __name__ == "__main__":

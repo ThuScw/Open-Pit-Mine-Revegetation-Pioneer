@@ -22,6 +22,7 @@ OUT = ROOT / "data" / "xilutian21"
 BBOX = (123.838, 41.822, 123.932, 41.865)
 SOURCES = {
     "worldcover2021": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N39E123_Map.tif",
+    "worldcover2020": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/map/ESA_WorldCover_10m_2020_v100_N39E123_Map.tif",
     "canopy_native": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/130332220.tif",
 }
 SCENES = (

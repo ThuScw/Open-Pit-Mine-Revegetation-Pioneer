@@ -504,7 +504,17 @@ body.overview-page #view .cc-kpi {
 #view .brief-paper h1 { font-size: clamp(19px, 2vw, 28px); }
 #view .brief-paper h2 { font-size: 17px; }
 #view .brief-paper p { color: var(--muted); }
+#view .brief-paper .brief-flora { border-color:var(--line); }
+#view .brief-paper .brief-flora strong { color:var(--green); }
 #view .brief-paper a { color: var(--accent); }
+#view .brief-paper details { border-color: var(--line); }
+#view .brief-paper summary { color: #a6e3cb; padding-block: 3px; }
+#view .brief-paper summary:is(:hover,:focus-visible) { color: var(--text); }
+#view .brief-paper .class-check strong { color: var(--text); }
+#view .brief-paper .brief-prose { background: var(--surface2); border-color: #63c4a1; }
+#view .brief-paper .brief-prose h2 { margin-top: 0; }
+#view .brief-paper .brief-prose p { color: var(--text); }
+#view .brief-paper .brief-prose small { color: var(--muted); }
 #view .brief-paper :is(th,td) { color: var(--text); border-color: var(--line); }
 #view .brief-paper thead th { background: var(--surface2); color: var(--muted); }
 #view .brief-paper svg { background: #1a2938; border-color: var(--line); }
@@ -616,8 +626,7 @@ body.overview-page #view .cc-kpi {
 #view .engineering23 .eg-tabs button[aria-pressed=true] { background: #10334e; box-shadow: inset 0 -2px var(--accent); color: #c0f3ff; }
 #view .engineering23 .eg-tabs button:hover { color: var(--text); }
 #view .engineering23 .eg-counts { padding-block: 26px; gap: 30px 20px; }
-#view .eg-counts small, #view .eg-counts .eg-quiet { font-size: 14px; color: var(--muted); }
-#view .eg-counts .eg-quiet { border-top: 1px solid var(--line); padding-top: var(--pad); }
+#view .eg-counts small { font-size: 14px; color: var(--muted); }
 #view .eg-counts > div:nth-child(2) strong { color: var(--green); }
 #view .eg-counts > div:last-of-type strong, #view .eg-counts > div:nth-child(4) strong { color: var(--sand); }
 #view .west-study .page-heading, #view .west-card { margin-bottom: 0; }
@@ -692,9 +701,11 @@ body.overview-page #view .cc-prediction strong { display: block; font-size: clam
 body.overview-page #view .cc-bars { margin-inline: 12px; gap: 2px; }
 #view .cc-bars > div { flex: 1 1 0; min-width: 0; cursor: help; }
 #view .cc-bars i { width: 70%; }
-#view .cc-bars:has(> :nth-child(8)) span { font-size: 12px; }
-#view .cc-bars:has(> :nth-child(8)) > div:nth-child(even):not(:last-child) span { visibility: hidden; }
-#view .cc-bars:has(> :nth-child(8)) > div:nth-last-child(2):nth-child(odd) span { visibility: hidden; }
+#view .cc-bars:has(> :nth-child(8)) span {font-size:11px;letter-spacing:-.45px;font-variant-numeric:tabular-nums;}
+#view .cc-bars { container-type:inline-size; }
+@container (max-width:270px) {
+  #view .cc-bars:has(> :nth-child(8)) > div span {position:relative;top:4px;transform:rotate(-45deg);}
+}
 #view .cc-grid-row span { overflow-wrap: anywhere; }
 #view .cc-summary .cc-kpi strong small { margin-left: 11px; }
 
@@ -933,4 +944,167 @@ body[data-workbench-page=assessment] #view .two-col { grid-template-columns: 1fr
 }
 @media (prefers-reduced-motion: reduce) {
   body *, body *::before, body *::after { transition: none !important; }
+}
+
+/* South transfer study. The printed counts follow the same order as the strips. */
+#view [data-p="transfer"] { scroll-margin-top: 76px; }
+#view .sar-audit { min-width: 0; }
+#view .sar-summary {
+  margin: 16px 0; padding: 16px clamp(10px, 2vw, 24px) 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+}
+#view .sar-summary h4 { margin: 0 0 8px; }
+#view .sar-summary .remote-legend { margin: 8px 0 14px; }
+#view .sar-bar {
+  display: grid; grid-template-columns: 9em minmax(60px, 1fr) 11em; gap: 12px;
+  align-items: center; padding: 8px; font-size: 14px;
+}
+#view .sar-bar b { font: 600 14px var(--number-font); font-variant-numeric: tabular-nums; text-align: right; }
+#view .sar-strip { display: flex; height: 13px; overflow: hidden; border-radius: 3px; }
+#view .sar-selected { background: #5edbee14; border-radius: 4px; color: var(--number); }
+#view .sar-audit p { line-height: 1.7; margin: 12px 0; overflow-wrap: anywhere; }
+#view .sar-audit .remote-table { max-width: 100%; }
+#view .sar-audit .remote-table th, #view .sar-audit .remote-table td { white-space: nowrap; }
+#view .sar-atlas { display: block; margin: 18px auto; max-width: 1200px; }
+#view .sar-atlas img { width: 100%; height: auto; display: block; border-radius: 8px; }
+@media (max-width: 760px) {
+  #view .sar-bar { grid-template-columns: 1fr auto; gap: 5px; font-size: 13px; padding: 7px 4px; }
+  #view .sar-strip { grid-row: 2; grid-column: 1 / -1; height: 9px; }
+  #view .sar-bar b { font-size: 12px; }
+}
+
+/* Imagery dates are independent of the period used for the indicators. */
+#view .terrain-bottom:has(.sat-date) { pointer-events:auto; z-index:3; left:auto; right:12px; bottom:12px; width:max-content; }
+#view label.sat-date {
+  display:flex; align-items:center; gap:8px; padding:4px 6px 4px 10px; white-space:nowrap;
+  width:max-content; max-width:calc(100% - 16px); color:#cce7ee; background:#102733eb;
+  font-size:12px; border:1px solid #73949e99; border-radius:6px; text-transform:none; text-shadow:none;
+}
+#view .sat-date select {
+  cursor:pointer; width:auto; max-width:200px; min-height:30px; height:30px; margin:0;
+  font:500 12px/1.3 var(--number-font); color:#f5ffff; padding:3px 6px;
+  background:#203f4d; border:1px solid #57707e; border-radius:4px;
+}
+#view .sat-date select:focus-visible { outline:2px solid #72e2c8; outline-offset:2px; }
+@media(max-width:650px) {
+  #view label.sat-date {font-size:0; padding:3px; gap:0;}
+  #view .sat-date select {max-width:155px; font-size:11px;}
+  #view .brief-map-source {right:10px;}
+  #view .terrain-bottom:has(.sat-date) {bottom:12px; right:7px;}
+}
+
+/* Mine-wide vegetation reference */
+#view .mine-flora, #view .species-choices {
+  display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px;
+  border-top:1px solid var(--line); padding:14px 16px; font-size:14px;
+}
+#view .mine-flora strong {
+  display:inline-flex; align-items:center; gap:6px; margin:0; font:inherit;
+  font-weight:600; color:#92e3bd; white-space:nowrap;
+}
+#view .mine-flora ul {
+  display:flex; flex-wrap:wrap; gap:6px 0; padding:0; margin:0; list-style:none; color:var(--text);
+}
+#view .mine-flora li {white-space:nowrap; line-height:1.4;}
+#view .mine-flora li:not(:last-child)::after {content:"、";color:var(--muted);}
+#view .mine-flora a {margin-left:auto; color:var(--accent); white-space:nowrap; font-size:13px;}
+#view .eg-counts .mine-flora {grid-column:1/-1; padding:16px 0 0; flex-direction:column; align-items:start;}
+#view .species-choices {
+  gap:8px; padding:10px 12px; color:var(--muted); border:1px solid var(--line); border-radius:8px; background:#102534;
+}
+#view .species-choices span {margin-right:6px;}
+#view .species-choices button {min-height:32px; padding:5px 12px; font-size:14px;}
+#view .species-choices button[aria-pressed=true] {background:#18483f; border-color:#59cca6; color:#a6f5d1;}
+
+/* Sentinel-2 acquisition rail */
+#view .sat-history {
+  margin:0; padding:12px 16px 8px; color:#c9dfeb; background:#102534;
+  border-block:1px solid #2a4556; container-type:inline-size;
+}
+#view .sat-head, #view .sat-picker, #view .sat-modes {display:flex;align-items:center;gap:9px;}
+#view .sat-head {justify-content:space-between;flex-wrap:wrap;}
+#view .sat-picker {flex:1;font-size:13px;line-height:1.4;color:#b9d9e8;white-space:nowrap;font-weight:600;min-width:0;}
+#view .sat-picker select {
+  color:#ebfbff;background:#193747;border:1px solid #4c7384;
+  border-radius:6px;min-height:32px;height:32px;width:286px;min-width:0;max-width:100%;
+  padding:3px 7px;cursor:pointer;font-size:13px;font-variant-numeric:tabular-nums;
+}
+#view .sat-modes {padding:2px;background:#091c29;border:1px solid #385869;border-radius:6px;gap:2px;}
+#view .sat-modes button, #view .sat-years button, #view .sat-track>button {
+  min-height:26px;font-size:13px;line-height:1;font-weight:500;padding:0 12px;
+  border:0;box-shadow:none;border-radius:4px;color:#abc7d5;background:transparent;
+}
+#view .sat-modes [aria-pressed="true"] {background:#1d5364;color:#aff7f2;}
+#view .sat-play {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;
+  font-size:13px;font-weight:650;line-height:1;min-height:32px;width:78px;padding:0;
+  border:1px solid #67dfd0;border-radius:6px;background:#67dfd0;color:#062e35;box-shadow:none;
+}
+#view .sat-play::before {
+  content:"";width:10px;height:12px;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%);
+}
+#view .sat-play.playing {background:#144449;color:#96fff0;border-color:#49bdaf;}
+#view .sat-play.playing::before {clip-path:none;background:linear-gradient(to right,currentColor 36%,transparent 36% 64%,currentColor 64%);}
+#view .sat-play:hover {background:#96f5e7;color:#062e35;}
+#view .sat-caption:not([hidden]) {
+  display:flex;align-items:center;gap:10px;position:absolute;right:14px;bottom:14px;z-index:2;
+  padding:7px 11px;background:#061925e6;color:#ecfffd;border-radius:6px;pointer-events:none;
+  font-size:17px;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums;
+}
+#view .sat-caption span {font-size:12px;color:#86e8da;border-left:1px solid #63908f;padding-left:10px;}
+#view .sat-track {display:flex;align-items:start;gap:13px;margin-top:12px;}
+#view .sat-track>button {display:grid;place-items:center;border:1px solid #355669;padding:0;width:28px;height:28px;}
+#view .sat-track button:not(:disabled):hover,#view .sat-modes button:hover {background:#22475b;color:white;}
+#view .sat-rail {position:relative;flex:1;min-width:0;height:54px;}
+#view .sat-rail input {
+  position:absolute;inset:0;width:100%;height:28px;min-height:0;margin:0;padding:0;appearance:none;
+  border:0;background:none;box-shadow:none;cursor:grab;touch-action:none;z-index:2;
+}
+#view .sat-rail input:active {cursor:grabbing;}
+#view .sat-rail input::-webkit-slider-runnable-track {
+  height:4px;border-radius:5px;background:linear-gradient(to right,#54d4c5 var(--pos),#406477 var(--pos));
+}
+#view .sat-rail input::-webkit-slider-thumb {
+  appearance:none;width:16px;height:16px;margin-top:-6px;background:#c5ffef;border:3px solid #188f87;
+  border-radius:50%;box-shadow:0 0 0 4px #31d6c225,0 1px 4px #03141c;
+}
+#view .sat-rail input::-moz-range-track {height:4px;background:#406477;}
+#view .sat-rail input::-moz-range-progress {height:4px;background:#54d4c5;}
+#view .sat-rail input::-moz-range-thumb {width:12px;height:12px;background:#c5ffef;border:3px solid #188f87;border-radius:50%;}
+#view .sat-ticks, #view .sat-years {position:absolute;inset:0 8px;pointer-events:none;}
+#view .sat-ticks i {position:absolute;width:1px;height:9px;top:10px;background:#648697;}
+#view .sat-ticks i.mark {height:16px;top:6px;width:2px;background:#91b7c5;}
+#view .sat-years button {position:absolute;top:26px;transform:translateX(-50%);padding:0 5px;
+  pointer-events:auto;font-variant-numeric:tabular-nums;}
+#view .sat-years button[aria-pressed=true] {color:#76f3df;background:#15414a;font-weight:700;}
+#view .sat-history :is(button,select,input):focus-visible {outline:2px solid #75e7dc;outline-offset:2px;}
+#view .cc-bars div i {background:linear-gradient(to top,#54cdbd var(--usable),#387794 var(--usable));}
+#view .scene-key {color:#d6e8ef;}
+#view .scene-key::before {content:'';display:inline-block;width:18px;height:9px;border-radius:2px;margin-right:6px;
+  background:linear-gradient(to right,#387794 50%,#54cdbd 50%);}
+@container (max-width:530px) {
+  #view .sat-head {gap:6px;}
+  #view .sat-play {width:66px;}
+  #view .sat-modes button {padding:0 8px;}
+}
+@container (max-width:475px) {
+  #view .sat-track {gap:4px;}
+  #view .sat-picker {gap:5px;font-size:11px;}
+  #view .sat-picker select {width:155px;font-size:12px;}
+  #view .sat-modes button {padding:0 7px;}
+  #view .sat-years button {font-size:11px;padding:0 2px;}
+}
+@container (max-width:408px) {
+  #view .sat-rail {height:75px;}
+  #view .sat-years button:nth-child(even) {top:47px;}
+  #view .sat-picker {flex:1 0 100%;font-size:12px;gap:10px;}
+  #view .sat-head {row-gap:9px;}
+  #view .sat-modes {flex:1;}
+  #view .sat-modes button {flex:auto;}
+  #view .sat-modes button {padding:0 5px;font-size:12px;}
+  #view .sat-picker select {width:100%;}
+}
+@media(max-width:480px) {
+  #view .sat-caption:not([hidden]) {right:9px;bottom:8px;font-size:14px;gap:6px;padding:5px 8px;}
+  #view .sat-caption span {display:none;}
 }

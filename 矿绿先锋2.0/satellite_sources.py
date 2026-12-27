@@ -22,6 +22,7 @@ EARTH_SEARCH = 'https://earth-search.aws.element84.com/v1'
 CMR = 'https://cmr.earthdata.nasa.gov/search/granules.umm_json'
 PLANETARY = 'https://planetarycomputer.microsoft.com/api'
 HLS_MIRROR_HOST = 'hls2euwest.blob.core.windows.net'
+PC_S2_HOST = 'sentinel2l2a01.blob.core.windows.net'
 S2_COLLECTION = 'sentinel-2-l2a'
 S2_ARCHIVE = 'sentinel-2-c1-l2a'
 S2_BANDS = {'B02': 'blue', 'B03': 'green', 'B04': 'red', 'B05': 'rededge1',
@@ -469,16 +470,16 @@ def _sha(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def _crop_band(directory, band, asset, bounds, token, signed_query):
+def _crop_band(directory, band, asset, bounds, token, signed_query, *, tiles=None, pc_s2=False):
     import numpy as np
     import rasterio
     from rasterio.warp import transform_bounds
     from rasterio.windows import Window, from_bounds
 
     href = asset['href']
-    hosts = {HLS_MIRROR_HOST} if signed_query else ASSET_HOSTS['hls' if token else 's2']
+    hosts = {PC_S2_HOST if pc_s2 else HLS_MIRROR_HOST} if signed_query else ASSET_HOSTS['hls' if token else 's2']
     _checked_url(href, hosts)
-    reader = _RangeFile(href + '?' + signed_query if signed_query else href, token)
+    reader = (tiles or _RangeFile)(href + '?' + signed_query if signed_query else href, token)
 
     def opener(path, mode='rb'):
         if path != 'source.tif' or mode not in ('r', 'rb'):
@@ -490,7 +491,7 @@ def _crop_band(directory, band, asset, bounds, token, signed_query):
     nodata = asset['nodata']
     try:
         with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR'):
-            with rasterio.open('source.tif', opener=opener) as source:
+            with (reader.dataset(bounds, native) if tiles else rasterio.open('source.tif', opener=opener)) as source:
                 if (source.crs is None or not source.crs.is_projected or not source.transform.is_rectilinear or
                         source.crs.linear_units_factor[1] != 1 or
                         not math.isclose(abs(source.transform.a), native) or
@@ -517,7 +518,7 @@ def _crop_band(directory, band, asset, bounds, token, signed_query):
         raise reader.failure or SourceError(f'{band} 上游波段无法读取为 GeoTIFF。') from None
     if source_nodata is not None and source_nodata != nodata:
         raise SourceError(f'{band} 波段无效值与目录元数据不符。')
-    if not np.any(values != nodata):
+    if not tiles and not np.any(values != nodata):
         raise ValueError(f'所选范围在 {band} 波段中无有效数据。')
     target = directory / f'{band}.tif'
     with rasterio.open(target, 'w', driver='GTiff', height=values.shape[0], width=values.shape[1],
@@ -564,7 +565,22 @@ def _read_inventory(root, file, *, verify=False):
     directory = file.parent
     bands = metadata['bands']
     expected = {directory / f'{band}.tif': info['sha256'] for band, info in bands.items()}
-    expected[directory / 'scene.tif'] = metadata['crop_sha256']
+    # Campaign checkouts ship native grids. Only an explicit import or
+    # publication needs the legacy single-grid stack, never a page view.
+    stack = directory / 'scene.tif'
+    if verify and not stack.exists() and metadata.get('source') == 's2' and set(bands) == set(S2_BANDS):
+        import tempfile
+        with tempfile.TemporaryDirectory(dir=directory) as stage:
+            stage = Path(stage)
+            for band, info in bands.items():
+                if info['file'] != band + '.tif':
+                    raise ValueError('无效波段路径')
+                shutil.copyfile(directory / info['file'], stage / info['file'])
+            _stack(stage, 's2', bands)
+            if _sha(stage / 'scene.tif') != metadata['crop_sha256']:
+                raise ValueError('重建影像与原始堆栈校验值不一致。')
+            (stage / 'scene.tif').replace(stack)
+    expected[stack] = metadata['crop_sha256']
     if not all(path.is_file() and (not verify or _sha(path) == checksum)
                for path, checksum in expected.items()):
         raise ValueError('导入影像文件缺失或校验失败。')
@@ -572,18 +588,33 @@ def _read_inventory(root, file, *, verify=False):
             'tif': (directory / 'scene.tif').relative_to(root).as_posix()}
 
 
-def list_imported(root):
+def list_imported(root, *, skip_products=()):
     """Return complete local imports, with root-relative paths for the app."""
     root = Path(root)
     rows = []
     for file in (root / 'data' / 'imported').glob('*/scene.json'):
-        if file.parent.name.startswith('.'):
+        if file.parent.name.startswith('.') or file.parent.name.split('--')[0] in skip_products:
             continue
         try:
             rows.append(_read_inventory(root, file))
         except (OSError, ValueError, KeyError):
             continue
     return sorted(rows, key=lambda r: (r['datetime'], r['scene_id']), reverse=True)
+
+
+def _write_import(temporary, selected, source, scene_id, import_id, bounds, bands):
+    order = _stack(temporary, source, bands)
+    metadata = {key: value for key, value in selected.items() if key != 'assets'}
+    metadata.update({'schema_version': 1, 'item_id': scene_id, 'scene_id': import_id,
+                     'import_id': import_id, 'bbox_wgs84': bounds, 'bands': bands,
+                     'downloaded_utc': _iso(datetime.now(timezone.utc)),
+                     'crop_sha256': _sha(temporary / 'scene.tif'),
+                     'crop_crs': bands['B04']['crs'], 'pixel_m': bands['B04']['native_pixel_m'],
+                     'stack_bands': list(order), 'stack_resampling': 'nearest',
+                     'sources': [{'band': label, 'href': bands[band]['href'],
+                                  'raster_metadata': [bands[band]]} for band, label in order.items()]})
+    manifest = temporary / 'scene.json'
+    manifest.write_text(json.dumps(metadata, ensure_ascii=False, indent=2, allow_nan=False) + '\n', encoding='utf-8')
 
 
 def import_scene(root, source, scene_id, bbox, earthdata_token=None):
@@ -628,18 +659,7 @@ def import_scene(root, source, scene_id, bbox, earthdata_token=None):
             tasks = [executor.submit(_crop_band, temporary, band, asset, bounds, token, signed_query)
                      for band, asset in selected['assets'].items()]
             bands = dict(task.result() for task in tasks)
-        order = _stack(temporary, source, bands)
-        metadata = {key: value for key, value in selected.items() if key != 'assets'}
-        metadata.update({'schema_version': 1, 'item_id': scene_id, 'scene_id': import_id,
-                         'import_id': import_id, 'bbox_wgs84': bounds, 'bands': bands,
-                         'downloaded_utc': _iso(datetime.now(timezone.utc)),
-                         'crop_sha256': _sha(temporary / 'scene.tif'),
-                         'crop_crs': bands['B04']['crs'], 'pixel_m': bands['B04']['native_pixel_m'],
-                         'stack_bands': list(order), 'stack_resampling': 'nearest',
-                         'sources': [{'band': label, 'href': bands[band]['href'],
-                                      'raster_metadata': [bands[band]]} for band, label in order.items()]})
-        manifest = temporary / 'scene.json'
-        manifest.write_text(json.dumps(metadata, ensure_ascii=False, indent=2, allow_nan=False) + '\n', encoding='utf-8')
+        _write_import(temporary, selected, source, scene_id, import_id, bounds, bands)
         try:
             temporary.rename(final)
         except OSError:
